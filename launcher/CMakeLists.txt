@@ -38,6 +38,7 @@ if (WIN32)
     add_subdirectory(libs/rwe)
     add_subdirectory(libs/tafencrypt)
     add_subdirectory(apps/talauncher)
+    add_subdirectory(apps/aoelobbytest)
 ENDIF()
 
 add_subdirectory(libs/gpgnet)

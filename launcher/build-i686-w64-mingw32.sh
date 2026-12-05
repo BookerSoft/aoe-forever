@@ -29,6 +29,8 @@ $MXE_PREFIX-cmake \
     $SOURCE_DIR || exit
 make && make install || exit
 
+cp $SOURCE_DIR/scripts/*.bat bin/
+
 for exe in bin/*.exe; do
     $MXE_PATH/tools/copydlldeps.sh \
         --infile ${exe} \
