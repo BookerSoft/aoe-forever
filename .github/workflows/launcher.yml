@@ -1,0 +1,29 @@
+name: Build launcher
+
+on:
+  push:
+    branches: [main]
+    paths: ['launcher/**', '.github/workflows/launcher.yml']
+  pull_request:
+    paths: ['launcher/**', '.github/workflows/launcher.yml']
+  workflow_dispatch:
+
+jobs:
+  windows-x86:
+    runs-on: ubuntu-latest
+    # Same MXE (MinGW + Qt 5) cross-build image TAForever uses for gpgnet4ta.
+    container:
+      image: taforever/ci-ubuntu-focal:latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build (i686-w64-mingw32)
+        run: |
+          mkdir -p build-win-x86 && cd build-win-x86
+          ../launcher/build-i686-w64-mingw32.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aoe-launcher-win-x86
+          path: build-win-x86/bin/
+          if-no-files-found: error

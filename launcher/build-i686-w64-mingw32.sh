@@ -13,13 +13,19 @@ export PATH=$MXE_PATH/usr/bin:$PATH
 CRYPTOPP_PREFIX=i686-w64-mingw32.static
 apt-get install -y mxe-$MXE_PREFIX-cryptopp mxe-$CRYPTOPP_PREFIX-cryptopp
 
+# The TAF uid public key is optional; without it CMake uses its example key.
+UID_PUBKEY_ARG=
+if [ -f "${SOURCE_DIR}/faf_pub.pem" ]; then
+    UID_PUBKEY_ARG="-DUID_PUBKEY_MODULUS=$(openssl rsa -noout -inform PEM -in ${SOURCE_DIR}/faf_pub.pem -pubin -modulus)"
+fi
+
 $MXE_PREFIX-cmake \
-    -ENABLE_IRC=OFF \
+    -DENABLE_IRC=OFF \
     -DCMAKE_INSTALL_PREFIX=$(pwd) \
     -DCMAKE_CXX_FLAGS=-s \
     -DCRYPTOPP_LIBRARIES=$MXE_PATH/usr/$CRYPTOPP_PREFIX/lib/libcryptopp.a \
     -DCRYPTOPP_INCLUDE_DIRS= \
-    -DUID_PUBKEY_MODULUS="$(openssl rsa -noout -inform PEM -in ${SOURCE_DIR}/faf_pub.pem -pubin -modulus)" \
+    ${UID_PUBKEY_ARG:+"$UID_PUBKEY_ARG"} \
     $SOURCE_DIR || exit
 make && make install || exit
 
@@ -34,5 +40,3 @@ for exe in bin/*.exe; do
         --objdump $MXE_PATH/usr/bin/$MXE_PREFIX-objdump || exit
 done
 
-cp $SOURCE_DIR/taforever.ini.template bin/
-cp $SOURCE_DIR/online.dll bin/
