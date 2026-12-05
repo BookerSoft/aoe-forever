@@ -746,7 +746,7 @@ int doMain(int argc, char* argv[])
         QObject::connect(&gpgNetClient, &gpgnet::GpgNetClient::connectToPeer, &lobby, &TaLobby::onConnectToPeer);
         QObject::connect(&gpgNetClient, &gpgnet::GpgNetClient::disconnectFromPeer, &lobby, &TaLobby::onDisconnectFromPeer);
         QObject::connect(&gpgNetClient, &gpgnet::GpgNetClient::createLobby, &launcher, &GpgNetGameLauncher::onCreateLobby);
-        QObject::connect(&gpgNetClient, &gpgnet::GpgNetClient::hostGame, [&launcher, &parser](QString mapName) {
+        QObject::connect(&gpgNetClient, &gpgnet::GpgNetClient::hostGame, [&launcher, &parser, &gamePathArg](QString mapName) {
             launcher.onHostGame(mapName, getMapDetails(gamePathArg, MAP_TOOL_EXE, mapName));
             if (parser.isSet("autolaunch")) launcher.onStartApplication();
         });
@@ -768,7 +768,7 @@ int doMain(int argc, char* argv[])
         // (eg game started/ended state; selected map, players and teams at start of game; and winners/losers/draws at end of game)
         // This information is passed on to the GpgNetClient for consumption by the TAF server
         qInfo() << "[main] connecting game status events to gpgnet";
-        ForwardGameEventsToGpgNet gameEventsToGpgNet(gpgNetClient, [&parser](QString mapName) {
+        ForwardGameEventsToGpgNet gameEventsToGpgNet(gpgNetClient, [&gamePathArg](QString mapName) {
             return getMapDetails(gamePathArg, MAP_TOOL_EXE, mapName);
         });
         lobby.connectGameEvents(gameEventsToGpgNet);
