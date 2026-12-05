@@ -2,12 +2,14 @@
 
 // Game profiles for Age of Empires (1997) and The Rise of Rome (1998).
 //
-// The launcher registers its own DirectPlay lobbyable application per profile, the same
-// way TAForever does for Total Annihilation: the GUID is a UUIDv5 derived from a fixed
-// namespace and the profile key, so it never collides with the game's own registration.
-// Whether AoE/RoR accept a lobby launch under a GUID other than their own is still to be
-// verified on real installs (docs/PLAN.md, milestone 1b). If they do not, set
-// `realGuid` below from the game's own HKLM\SOFTWARE\Microsoft\DirectPlay\Applications entry.
+// Each profile uses the game's own DirectPlay registration (GUID and registry key name), as
+// written by the retail installers. Values confirmed from a real install on 2026-12-05
+// (AoE 1.0b, RoR with UPatch HD, under Wine):
+//   HKLM\SOFTWARE\Wow6432Node\Microsoft\DirectPlay\Applications\Age of Empires
+//   HKLM\SOFTWARE\Wow6432Node\Microsoft\DirectPlay\Applications\Age of Empires Expansion
+// Registering under the same key name updates the game's entry instead of adding a second
+// entry with the same GUID. If `realGuid` is empty, a UUIDv5 GUID is derived instead
+// (TAForever's approach), for variants that need their own registration.
 
 #include <QtCore/qstring.h>
 #include <QtCore/quuid.h>
@@ -25,7 +27,8 @@ namespace aoeprofile
         QString exe;          // game executable inside the game folder
         QString defaultPath;  // default install folder
         QString gameArgs;     // command line the game expects when lobby-launched
-        QString realGuid;     // game's own DirectPlay GUID, empty until verified
+        QString realGuid;     // game's own DirectPlay GUID
+        QString registryName; // key name under DirectPlay\Applications
 
         bool isValid() const { return !key.isEmpty(); }
 
@@ -40,6 +43,10 @@ namespace aoeprofile
 
         QString dplayAppName() const
         {
+            if (!registryName.isEmpty())
+            {
+                return registryName;
+            }
             return "Age of Empires Forever (" + key.toUpper() + ")";
         }
     };
@@ -50,11 +57,13 @@ namespace aoeprofile
         const QString k = key.toUpper();
         if (k == "AOE")
         {
-            return { "AOE", "Age of Empires", "empires.exe", DEFAULT_PATH, "lobby", "" };
+            return { "AOE", "Age of Empires", "Empires.exe", DEFAULT_PATH, "lobby",
+                "{3422E982-1A89-11d1-B093-00A024C74776}", "Age of Empires" };
         }
         if (k == "ROR")
         {
-            return { "ROR", "Age of Empires: The Rise of Rome", "empiresx.exe", DEFAULT_PATH, "lobby", "" };
+            return { "ROR", "Age of Empires: The Rise of Rome", "EmpiresX.exe", DEFAULT_PATH, "lobby",
+                "{8701C5C1-337B-11d2-839B-00609707F508}", "Age of Empires Expansion" };
         }
         return {};
     }

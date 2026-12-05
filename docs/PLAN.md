@@ -27,7 +27,8 @@
 ## Milestones
 1. **Launch and tunnel (gpgnet4aoe).** Fork gpgnet4ta into `launcher/`, strip TA-specific parts, add AoE and RoR
    game profiles. Done when two PCs host and join an RoR game through the launcher with no port forwarding.
-   - 1a. Collect real `DirectPlay\Applications` entries from AoE 1.0B, RoR 1.0A and UPatch HD installs.
+   - 1a. ~~Collect real `DirectPlay\Applications` entries~~ Done 2026-12-05: AoE `{3422E982-1A89-11d1-B093-00A024C74776}`,
+     RoR `{8701C5C1-337B-11d2-839B-00609707F508}`, command line `lobby` (from an AoE 1.0b + RoR/UPatch HD install under Wine).
    - 1b. Test plain lobby launch (talauncher) on Windows 10/11 with DirectPlay enabled.
    - 1c. Test the tunnel between two machines, then behind NAT.
 2. **Lobby.** Stand up TAF's server/api/db stack (taf-stack) with AoE and RoR as game types; fork the client and
