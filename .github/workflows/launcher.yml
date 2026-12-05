@@ -37,7 +37,7 @@ jobs:
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
           cd build-win-x86/bin
-          git init -q -b launcher-builds
+          git init -q && git checkout -q -b launcher-builds
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
