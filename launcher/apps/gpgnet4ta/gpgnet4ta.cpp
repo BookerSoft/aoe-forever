@@ -7,6 +7,7 @@
 #include <iostream>
 #include <sstream>
 
+#include "aoeprofile/GameProfile.h"
 #include "gpgnet/GpgNetClient.h"
 #include "taflib/ConsoleReader.h"
 #include "taflib/Logger.h"
@@ -602,14 +603,12 @@ QString getMapDetails(QString gamePath, QString maptoolExePath, QString _mapName
 
 int doMain(int argc, char* argv[])
 {
-    const char* DEFAULT_DPLAY_REGISTERED_GAME_GUID = "{1336f32e-d116-4633-b853-4fee1ec91ea5}";
-    const char* DEFAULT_DPLAY_REGISTERED_GAME_PATH = "c:\\cavedog\\totala";
     const char *DEFAULT_GAME_INI_TEMPLATE = "taforever.ini.template";
     const char* DEFAULT_GAME_INI = "TAForever.ini";
-    const char* DEFAULT_DPLAY_REGISTERED_GAME_MOD = "TACC";
+    const char* DEFAULT_DPLAY_REGISTERED_GAME_MOD = aoeprofile::DEFAULT_PROFILE;
 
     QCoreApplication app(argc, argv);
-    QCoreApplication::setApplicationName("GPGNet4TA");
+    QCoreApplication::setApplicationName("GPGNet4AoE");
     QCoreApplication::setApplicationVersion(VERSION_STRING);
     //app.setQuitOnLastWindowClosed(false);
 
@@ -623,9 +622,9 @@ int doMain(int argc, char* argv[])
     parser.addOption(QCommandLineOption("democompilerdebugreq", "host:port/gameid of TA Demo Compiler to issue debug req to", "democompilerdebugreq"));
     parser.addOption(QCommandLineOption("democompilerurl", "host:port/gameid of TA Demo Compiler", "democompilerurl"));
     parser.addOption(QCommandLineOption("deviation", "Player rating deviation.", "deviation"));
-    parser.addOption(QCommandLineOption("gamemod", "Name of the game variant (used to generate a DirectPlay registration that doesn't conflict with another variant.", "gamemod", DEFAULT_DPLAY_REGISTERED_GAME_MOD));
+    parser.addOption(QCommandLineOption("gamemod", "Game to launch: AOE (Age of Empires) or ROR (The Rise of Rome).", "gamemod", DEFAULT_DPLAY_REGISTERED_GAME_MOD));
     parser.addOption(QCommandLineOption("gameid", "Server supplied ID of the game", "gameid", 0));
-    parser.addOption(QCommandLineOption("gamepath", "Path from which to launch game. (required for --registerdplay).", "path", DEFAULT_DPLAY_REGISTERED_GAME_PATH));
+    parser.addOption(QCommandLineOption("gamepath", "Path from which to launch game. Defaults to the standard install folder.", "path"));
     parser.addOption(QCommandLineOption("gpgnet", "Uri to GPGNet.", "host:port"));
     parser.addOption(QCommandLineOption("hashendpoint", "API endpoint to submit game file hashes to on launch", "hashendpoint", "https://api.taforever.com/game/launch_codes"));
     parser.addOption(QCommandLineOption("hashtoken", "API endpoint token. Initial value incase of immediate launch.  Delayed launch reqiures refreshed token to be provided later", "hashtoken", ""));
@@ -672,14 +671,22 @@ int doMain(int argc, char* argv[])
         return 0;
     }
 
-    if (!QFileInfo(parser.value("gamepath")).isDir())
+    const aoeprofile::GameProfile profile = aoeprofile::getProfile(parser.value("gamemod"));
+    if (!profile.isValid())
     {
-        qCritical() << QString("Unable to find game path ") + parser.value("gamepath");
+        qCritical() << "Unknown game" << parser.value("gamemod") << "- expected AOE or ROR";
         return 1;
     }
 
-    QString dplayGuid = QUuid::createUuidV5(QUuid(DEFAULT_DPLAY_REGISTERED_GAME_GUID), parser.value("gamemod").toUpper()).toString();
-    QString dplayAppName = "Total Annihilation Forever (" + parser.value("gamemod").toUpper() + ")";
+    const QString gamePathArg = parser.isSet("gamepath") ? parser.value("gamepath") : profile.defaultPath;
+    if (!QFileInfo(gamePathArg).isDir())
+    {
+        qCritical() << QString("Unable to find game path ") + gamePathArg;
+        return 1;
+    }
+
+    QString dplayGuid = profile.dplayGuid();
+    QString dplayAppName = profile.dplayAppName();
 
     std::shared_ptr<IrcForward> ircForward;
     QString ircChannel("#BILLYIDOL[ingame]");
@@ -700,7 +707,7 @@ int doMain(int argc, char* argv[])
 
     if (parser.isSet("gpgnet"))
     {
-        QString gamePath = parser.value("gamepath");
+        QString gamePath = gamePathArg;
 
         // GpgNetClient receives from gpgnet instructions to host/join/connect to peers; GpgNetClient sends back to gpgnet game and player status
         gpgnet::GpgNetClient gpgNetClient(parser.value("gpgnet"));
@@ -740,7 +747,7 @@ int doMain(int argc, char* argv[])
         QObject::connect(&gpgNetClient, &gpgnet::GpgNetClient::disconnectFromPeer, &lobby, &TaLobby::onDisconnectFromPeer);
         QObject::connect(&gpgNetClient, &gpgnet::GpgNetClient::createLobby, &launcher, &GpgNetGameLauncher::onCreateLobby);
         QObject::connect(&gpgNetClient, &gpgnet::GpgNetClient::hostGame, [&launcher, &parser](QString mapName) {
-            launcher.onHostGame(mapName, getMapDetails(parser.value("gamepath"), MAP_TOOL_EXE, mapName));
+            launcher.onHostGame(mapName, getMapDetails(gamePathArg, MAP_TOOL_EXE, mapName));
             if (parser.isSet("autolaunch")) launcher.onStartApplication();
         });
         QObject::connect(&gpgNetClient, &gpgnet::GpgNetClient::joinGame, [&launcher, &parser](QString host, QString playerName, QString, int playerId) {
@@ -762,7 +769,7 @@ int doMain(int argc, char* argv[])
         // This information is passed on to the GpgNetClient for consumption by the TAF server
         qInfo() << "[main] connecting game status events to gpgnet";
         ForwardGameEventsToGpgNet gameEventsToGpgNet(gpgNetClient, [&parser](QString mapName) {
-            return getMapDetails(parser.value("gamepath"), MAP_TOOL_EXE, mapName);
+            return getMapDetails(gamePathArg, MAP_TOOL_EXE, mapName);
         });
         lobby.connectGameEvents(gameEventsToGpgNet);
 

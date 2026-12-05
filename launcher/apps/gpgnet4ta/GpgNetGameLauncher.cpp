@@ -324,8 +324,8 @@ void GpgNetGameLauncher::onStartApplication()
     }
 
     QString sessionName = m_thisPlayerName + "'s Game";
-    createTAInitFile(m_iniTemplate, m_iniTarget, sessionName, m_mapName, m_playerLimit, m_lockOptions, m_maxUnits, m_randomPositions);
-    copyOnlineDll(m_gamePath + "/online.dll");
+    // Total Annihilation needed a generated TAForever.ini and a patched online.dll in its folder.
+    // Age of Empires needs neither: game settings come from the DirectPlay session the lobby creates.
     if (m_enableGameFileVersionVerify && !verifyGameFileVersions())
     {
         qWarning() << "[GpgNetGameLauncher::doLaunchGame] aborting launch";

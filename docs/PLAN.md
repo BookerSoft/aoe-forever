@@ -17,6 +17,13 @@
 | Replays | `libs/tareplay`, `apps/replayer` | Drop for now |
 | Config | `taforever.ini.template` | Drop; AoE has none |
 
+## Progress
+- [x] Imported gpgnet4ta into `launcher/` (see `launcher/UPSTREAM.md`).
+- [x] Added AoE and RoR game profiles (`launcher/libs/aoeprofile/GameProfile.h`): `--gamemod AOE|ROR` picks the exe,
+  default folder, `lobby` command line and a DirectPlay registration GUID. Launcher no longer writes TA's ini or online.dll.
+- [ ] Not built yet: needs Windows with Qt 5 and the DirectX SDK (April 2007), as upstream.
+- [ ] Game-state monitoring (`GameMonitor2`, `tapacket`) still parses TA packets; replace in milestone 3.
+
 ## Milestones
 1. **Launch and tunnel (gpgnet4aoe).** Fork gpgnet4ta into `launcher/`, strip TA-specific parts, add AoE and RoR
    game profiles. Done when two PCs host and join an RoR game through the launcher with no port forwarding.

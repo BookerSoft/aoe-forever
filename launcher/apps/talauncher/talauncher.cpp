@@ -5,6 +5,7 @@
 #include <QtCore/quuid.h>
 
 #include "dplayreg/DPlayReg.h"
+#include "aoeprofile/GameProfile.h"
 #include "taflib/Logger.h"
 #include "taflib/MessageBoxThread.h"
 #include "talaunch/LaunchServer.h"
@@ -41,7 +42,7 @@ void GameFileVersionMismatchMsgBox(taflib::MessageBoxThread& msgbox, QString mes
 {
     QString err = "Unable to launch game!\n\n";
     err += message;
-    QMetaObject::invokeMethod(&msgbox, "onMessage", Qt::QueuedConnection, Q_ARG(QString, "TAForever"), Q_ARG(QString, err), Q_ARG(unsigned int, MB_OK | MB_ICONERROR | MB_SYSTEMMODAL));
+    QMetaObject::invokeMethod(&msgbox, "onMessage", Qt::QueuedConnection, Q_ARG(QString, "AoE Forever"), Q_ARG(QString, err), Q_ARG(unsigned int, MB_OK | MB_ICONERROR | MB_SYSTEMMODAL));
 }
 
 void UnableToLaunchMsgBox(taflib::MessageBoxThread& msgbox, QString guid)
@@ -62,45 +63,41 @@ void UnableToLaunchMsgBox(taflib::MessageBoxThread& msgbox, QString guid)
     {
         err = "Unable to launch game.  There is no DirectPlay registry entry for game with guid=\"" + guid + "\"\n";
     }
-    QMetaObject::invokeMethod(&msgbox, "onMessage", Qt::QueuedConnection, Q_ARG(QString, "TAForever"), Q_ARG(QString, err), Q_ARG(unsigned int, MB_OK | MB_ICONERROR | MB_SYSTEMMODAL));
+    QMetaObject::invokeMethod(&msgbox, "onMessage", Qt::QueuedConnection, Q_ARG(QString, "AoE Forever"), Q_ARG(QString, err), Q_ARG(unsigned int, MB_OK | MB_ICONERROR | MB_SYSTEMMODAL));
 }
 
 void GameExitedWithErrorMsgBox(taflib::MessageBoxThread& msgbox, quint32 exitCode)
 {
-    QString err = QString("TotalA.exe exited with error code 0x%1 (%2)\n").arg(exitCode, 8, 16, QChar('0')).arg(qint32(exitCode), 0, 10);
+    QString err = QString("The game exited with error code 0x%1 (%2)\n").arg(exitCode, 8, 16, QChar('0')).arg(qint32(exitCode), 0, 10);
     err +=
         "\n"
         "Some common causes of issues are:\n"
-        "- Error code -1? Check that TotalA.exe isn't already running\n"
-        "- Low game resolution? Try 1024x768 or higher\n"
-        "- Corrupted 3rd party .ufo files? If in doubt, clear them out\n"
-        "- Incorrect installation? Let TAF download and install your mod\n"
-        "  (settings, Total Annihilation, select mod and then uncheck\n"
-        "   'I already have ...')\n"
-        "\n"
-        "If the issue persists you might like to ask for help on any\n"
-        "of the TA community's fine discord servers";
+        "- Error code -1? Check that the game isn't already running\n"
+        "- DirectPlay disabled? Turn on Windows Features > Legacy Components > DirectPlay\n"
+        "- Mismatched game version or mods between players";
 
-    QMetaObject::invokeMethod(&msgbox, "onMessage", Qt::QueuedConnection, Q_ARG(QString, "TAForever"), Q_ARG(QString, err), Q_ARG(unsigned int, MB_OK | MB_ICONERROR | MB_SYSTEMMODAL));
+    QMetaObject::invokeMethod(&msgbox, "onMessage", Qt::QueuedConnection, Q_ARG(QString, "AoE Forever"), Q_ARG(QString, err), Q_ARG(unsigned int, MB_OK | MB_ICONERROR | MB_SYSTEMMODAL));
 }
 
 int handleRegisterDplay(const QCoreApplication &app, const QCommandLineParser& parser)
 {
-    const char* ADDITIONAL_GAME_ARGS = "-c TAForever.ini";
-    const char* DEFAULT_DPLAY_REGISTERED_GAME_GUID = "{1336f32e-d116-4633-b853-4fee1ec91ea5}";
-
-    QString dplayGuid = QUuid::createUuidV5(QUuid(DEFAULT_DPLAY_REGISTERED_GAME_GUID), parser.value("gamemod").toUpper()).toString();
-    QString dplayAppName = "Total Annihilation Forever (" + parser.value("gamemod").toUpper() + ")";
-    QString dplayGameArgs = ADDITIONAL_GAME_ARGS;
-    if (!parser.value("gameargs").isEmpty() && !parser.value("gameargs").contains("-c", Qt::CaseInsensitive))
+    const aoeprofile::GameProfile profile = aoeprofile::getProfile(parser.value("gamemod"));
+    if (!profile.isValid())
     {
-        // only allow user to specify arguments if they're not trying to override the config file.  We want control of that ...
-        dplayGameArgs = parser.value("gameargs") + ' ' + ADDITIONAL_GAME_ARGS;;
+        QString err = QString("Unknown game \"") + parser.value("gamemod") + "\". Expected AOE or ROR.";
+        MessageBox(NULL, err.toStdString().c_str(), "Unable to register game with DirectPlay", MB_OK | MB_ICONERROR | MB_SYSTEMMODAL);
+        return 1;
     }
 
-    if (!QFileInfo(QDir(parser.value("gamepath")), parser.value("gameexe")).isExecutable())
+    const QString gamePath = parser.isSet("gamepath") ? parser.value("gamepath") : profile.defaultPath;
+    const QString gameExe = parser.isSet("gameexe") ? parser.value("gameexe") : profile.exe;
+    QString dplayGuid = profile.dplayGuid();
+    QString dplayAppName = profile.dplayAppName();
+    QString dplayGameArgs = parser.isSet("gameargs") ? parser.value("gameargs") : profile.gameArgs;
+
+    if (!QFileInfo(QDir(gamePath), gameExe).isExecutable())
     {
-        QString err = QString("Unable to find ") + parser.value("gamemod").toUpper() + " at path \"" + parser.value("gamepath") + "\\" + parser.value("gameexe") + '"';
+        QString err = QString("Unable to find ") + parser.value("gamemod").toUpper() + " at path \"" + gamePath + "\\" + gameExe + '"';
         err += "\nPlease check your game settings";
         MessageBox(
             NULL,
@@ -114,24 +111,24 @@ int handleRegisterDplay(const QCoreApplication &app, const QCommandLineParser& p
     if (parser.isSet("alreadyuac"))
     {
         dplayreg::RegisterDplayLobbyableApplication(
-            dplayAppName, dplayGuid, parser.value("gamepath"), parser.value("gameexe"), dplayGameArgs, parser.value("gamepath"));
+            dplayAppName, dplayGuid, gamePath, gameExe, dplayGameArgs, gamePath);
     }
     else if (!dplayreg::CheckDplayLobbyableApplication(
-            dplayGuid, parser.value("gamepath"), parser.value("gameexe"), dplayGameArgs, parser.value("gamepath")))
+            dplayGuid, gamePath, gameExe, dplayGameArgs, gamePath))
     {
         QStringList args;
         args << "--registerdplay";
         args << "--alreadyuac";
         args << "--gamemod" << parser.value("gamemod");
-        args << "--gamepath" << parser.value("gamepath");
-        args << "--gameexe" << parser.value("gameexe");
-        args << "--gameargs" << parser.value("gameargs");
+        args << "--gamepath" << gamePath;
+        args << "--gameexe" << gameExe;
+        args << "--gameargs" << dplayGameArgs;
 
         RunAs(app.applicationFilePath(), args);
-        while (!dplayreg::CheckDplayLobbyableApplication(dplayGuid, parser.value("gamepath"), parser.value("gameexe"), dplayGameArgs, parser.value("gamepath")))
+        while (!dplayreg::CheckDplayLobbyableApplication(dplayGuid, gamePath, gameExe, dplayGameArgs, gamePath))
         {
-            QString err = QString("Unable to update DirectPlay registration for ") + parser.value("gamemod").toUpper() + " at path \"" + parser.value("gamepath") + "\\" + parser.value("gameexe") + "\". ";
-            err += "Probably talauncher was unable to gain admin privileges. Attempt to launch anyway?";
+            QString err = QString("Unable to update DirectPlay registration for ") + parser.value("gamemod").toUpper() + " at path \"" + gamePath + "\\" + gameExe + "\". ";
+            err += "Probably the launcher was unable to gain admin privileges. Attempt to launch anyway?";
             int result = MessageBox(
                 NULL,
                 err.toStdString().c_str(),
@@ -153,25 +150,22 @@ int handleRegisterDplay(const QCoreApplication &app, const QCommandLineParser& p
 
 int doMain(int argc, char* argv[])
 {
-    const char* DEFAULT_DPLAY_REGISTERED_GAME_EXE = "totala.exe";
-    const char* DEFAULT_DPLAY_REGISTERED_GAME_PATH = "c:\\cavedog\\totala";
-    const char* DEFAULT_DPLAY_REGISTERED_GAME_ARGS = "";
-    const char* DEFAULT_DPLAY_REGISTERED_GAME_MOD = "TACC";
+    const char* DEFAULT_DPLAY_REGISTERED_GAME_MOD = aoeprofile::DEFAULT_PROFILE;
 
     QCoreApplication app(argc, argv);
-    QCoreApplication::setApplicationName("TALauncher");
+    QCoreApplication::setApplicationName("AoELauncher");
     QCoreApplication::setApplicationVersion(VERSION_STRING);
 
     QCommandLineParser parser;
-    parser.setApplicationDescription("Total Annihilation launch-to-lobby server");
+    parser.setApplicationDescription("Age of Empires launch-to-lobby server");
     parser.addHelpOption();
     parser.addVersionOption();
     parser.addOption(QCommandLineOption("bindport", "Specifies port for LaunchServer to listen on", "bindport", "48684"));
     parser.addOption(QCommandLineOption("registerdplay", "Register the dplay lobbyable app with --gamepath, --gameexe, --gameargs. (requires run as admin)."));
-    parser.addOption(QCommandLineOption("gamemod", "Name of the game variant (used to generate a DirectPlay registration that doesn't conflict with another variant.", "gamemod", DEFAULT_DPLAY_REGISTERED_GAME_MOD));
-    parser.addOption(QCommandLineOption("gameargs", "Command line arguments for game executable. (required for --registerdplay).", "args", DEFAULT_DPLAY_REGISTERED_GAME_ARGS));
-    parser.addOption(QCommandLineOption("gameexe", "Game executable. (required for --registerdplay).", "exe", DEFAULT_DPLAY_REGISTERED_GAME_EXE));
-    parser.addOption(QCommandLineOption("gamepath", "Path from which to launch game. (required for --registerdplay).", "path", DEFAULT_DPLAY_REGISTERED_GAME_PATH));
+    parser.addOption(QCommandLineOption("gamemod", "Game to launch: AOE (Age of Empires) or ROR (The Rise of Rome).", "gamemod", DEFAULT_DPLAY_REGISTERED_GAME_MOD));
+    parser.addOption(QCommandLineOption("gameargs", "Command line arguments for game executable. Defaults to the game profile's (\"lobby\").", "args"));
+    parser.addOption(QCommandLineOption("gameexe", "Game executable. Defaults to the game profile's (empires.exe or empiresx.exe).", "exe"));
+    parser.addOption(QCommandLineOption("gamepath", "Path from which to launch game. Defaults to the standard install folder.", "path"));
     parser.addOption(QCommandLineOption("logfile", "path to file in which to write logs.", "logfile", ""));
     parser.addOption(QCommandLineOption("loglevel", "level of noise in log files. 0 (silent) to 5 (debug).", "logfile", "5"));
     parser.addOption(QCommandLineOption("uac", "request to elevate to admin."));
