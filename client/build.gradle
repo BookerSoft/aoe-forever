@@ -422,6 +422,11 @@ if (javafxPlatform.contains("linux")) {
   uidPlatform = "win64"
   gpgnetPlatforms = ["win-x86"]
   tafPlatform = "win-x86"
+} else if (javafxPlatform.contains("mac")) {
+  // AoE Forever: macOS client; the game and the Windows launcher run under Wine.
+  uidPlatform = "mac"
+  gpgnetPlatforms = ["win-x86"]
+  tafPlatform = "win-x86"
 } else {
   throw new GradleException("Unsupported platform: $javafxPlatform")
 }
