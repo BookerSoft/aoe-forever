@@ -96,7 +96,15 @@ echo "== OS template (on $TMPL_STORAGE)"
 pveam update >/dev/null
 OSTMPL=$(pveam available --section system | awk '/ubuntu-24.04-standard/ {print $2}' | sort -V | tail -1)
 [ -n "$OSTMPL" ] || { echo "ubuntu-24.04-standard not found in pveam" >&2; exit 1; }
-pveam list "$TMPL_STORAGE" | grep -q "$OSTMPL" || pveam download "$TMPL_STORAGE" "$OSTMPL"
+if ! pveam list "$TMPL_STORAGE" | grep -q "$OSTMPL"; then
+  pveam download "$TMPL_STORAGE" "$OSTMPL" || true
+  # pveam can exit 0 even when the download fails, so check the template is really there.
+  if ! pveam list "$TMPL_STORAGE" | grep -q "$OSTMPL"; then
+    echo "!! Could not download $OSTMPL to storage '$TMPL_STORAGE'." >&2
+    echo "   Check that storage (free space, mount, disk errors), or pick another one with --tmpl-storage (e.g. local)." >&2
+    exit 1
+  fi
+fi
 
 NET="name=eth0,bridge=$BRIDGE,ip=$IP"
 [ "$IP" = dhcp ] || NET="name=eth0,bridge=$BRIDGE,ip=${IP%%,gw=*}$( [[ $IP == *,gw=* ]] && echo ",gw=${IP##*,gw=}" )"
