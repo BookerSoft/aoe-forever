@@ -22,6 +22,10 @@
 - [x] Added AoE and RoR game profiles (`launcher/libs/aoeprofile/GameProfile.h`): `--gamemod AOE|ROR` picks the exe,
   default folder, `lobby` command line and a DirectPlay registration GUID. Launcher no longer writes TA's ini or online.dll.
 - [ ] Not built yet: needs Windows with Qt 5 and the DirectX SDK (April 2007), as upstream.
+- [x] 2026-12-05: lobby-launched RoR host works under Wine (aoelobbytest). Needs native DirectPlay, port 47624 free (TA Forever's
+  dplaysvr holds it if running), and `WINE_LARGE_ADDRESS_AWARE=1` at 4K.
+- [x] Milestone 2 started: TAF server in `server/`, schema + AoE seed data in `db/`, dev stack in `stack/`.
+  Login and hosting a `ror` game work against the dev stack (`stack/smoke_test.py`).
 - [ ] Game-state monitoring (`GameMonitor2`, `tapacket`) still parses TA packets; replace in milestone 3.
 
 ## Milestones

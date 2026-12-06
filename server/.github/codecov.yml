@@ -1,0 +1,12 @@
+comment:
+  layout: "files"
+
+coverage:
+  status:
+    project:
+      default:
+        threshold: 0.1%
+
+    patch:
+      default:
+        target: 85%

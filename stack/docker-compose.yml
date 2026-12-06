@@ -1,0 +1,78 @@
+# Minimal local dev stack for the AoE Forever lobby server.
+# Usage (from this folder):  docker compose up -d --build
+# Then load test data:      docker compose run --rm db-seed
+# Clients connect to localhost:8001 (QDataStream) or 8002 (JSON).
+name: aoe-forever-dev
+
+services:
+  db:
+    image: mysql:5.7
+    platform: linux/amd64
+    environment:
+      MYSQL_DATABASE: faf
+      MYSQL_ROOT_PASSWORD: banana
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-pbanana"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # Creates/updates the schema (TAF's fork of FAF's flyway migrations).
+  db-migrations:
+    build: ../db
+    environment:
+      FLYWAY_URL: jdbc:mysql://db/faf?useSSL=false
+      FLYWAY_TABLE: schema_version
+      FLYWAY_USER: root
+      FLYWAY_PASSWORD: banana
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["migrate"]
+    restart: "no"
+
+  # Loads AoE/RoR featured mods, leaderboards, test logins. Wipes test tables first.
+  db-seed:
+    image: mysql:5.7
+    platform: linux/amd64
+    profiles: ["seed"]
+    volumes:
+      - ../db/aoe-bootstrap.sql:/aoe-bootstrap.sql:ro
+    entrypoint: ["sh", "-c", "mysql -h db -uroot -pbanana faf < /aoe-bootstrap.sql && echo seeded"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  rabbitmq:
+    image: rabbitmq:3.8.8-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: faf-lobby
+      RABBITMQ_DEFAULT_PASS: banana
+      RABBITMQ_DEFAULT_VHOST: /faf-lobby
+    ports:
+      - "127.0.0.1:5672:5672"
+
+  server:
+    profiles: ["docker-server"]
+    build: ../server
+    environment:
+      CONFIGURATION_FILE: /config/config.yml
+    volumes:
+      - ./server-config.yml:/config/config.yml:ro
+    ports:
+      - "8001:8001"
+      - "8002:8002"
+      - "127.0.0.1:4000:4000"
+    depends_on:
+      db-migrations:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  db-data:

@@ -1,0 +1,16 @@
+# Dev config for the AoE Forever lobby server (overrides server/server/config.py defaults).
+LOG_LEVEL: "DEBUG"
+DB_SERVER: "db"
+DB_LOGIN: "root"
+DB_PASSWORD: "banana"
+DB_NAME: "faf"
+MQ_SERVER: "rabbitmq"
+MQ_USER: "faf-lobby"
+MQ_PASSWORD: "banana"
+MQ_VHOST: "/faf-lobby"
+USE_API: false
+USE_POLICY_SERVER: false
+ENABLE_METRICS: false
+TADA_UPLOAD_ENABLE: false
+QUEUE_POP_TIME_MAX: 30
+CASE_SENSITIVE_MAP_NAMES: false

@@ -1,0 +1,243 @@
+from collections import namedtuple
+from dataclasses import dataclass
+from enum import Enum, unique
+from typing import Any, Dict, List, NamedTuple, Optional, Set, Union
+
+from server.factions import Faction
+from server.games.game_results import GameOutcome
+from server.players import Player
+
+ReplayInfo = namedtuple('ReplayInfo', ['tada_available', 'replay_meta', 'leaderboard_id', 'replay_hidden'])
+
+@unique
+class GameState(Enum):
+    INITIALIZING = 0
+    STAGING = 1
+    BATTLEROOM = 2
+    LAUNCHING = 3
+    LIVE = 4
+    ENDED = 5
+
+@unique
+class Victory(Enum):
+    DEMORALIZATION = 0
+    DOMINATION = 1
+    ERADICATION = 2
+    SANDBOX = 3
+
+
+@unique
+class GameType(Enum):
+    COOP = 0
+    CUSTOM = 1
+    MATCHMAKER = 2
+
+    @staticmethod
+    def from_string(value: str) -> Optional["GameType"]:
+        """
+        :param value: The string to convert from
+
+        :return: GameType or None if the string is not valid
+        """
+        return {
+            "coop": GameType.COOP,
+            "custom": GameType.CUSTOM,
+            "matchmaker": GameType.MATCHMAKER
+        }.get(value)
+
+    def to_string(self) -> Optional[str]:
+        return {
+            GameType.COOP: "coop",
+            GameType.CUSTOM: "custom",
+            GameType.MATCHMAKER: "matchmaker",
+        }.get(self)
+
+
+@unique
+class VisibilityState(Enum):
+    PUBLIC = "public"
+    FRIENDS = "friends"
+
+
+# Identifiers must be kept in sync with the contents of the invalid_game_reasons table.
+# New reasons added should have a description added to that table. Identifiers should never be
+# reused, and values should never be deleted from invalid_game_reasons.
+@unique
+class ValidityState(Enum):
+    VALID = 0
+    TOO_MANY_DESYNCS = 1
+    WRONG_VICTORY_CONDITION = 2
+    NO_FOG_OF_WAR = 3
+    CHEATS_ENABLED = 4
+    PREBUILT_ENABLED = 5
+    NORUSH_ENABLED = 6
+    BAD_UNIT_RESTRICTIONS = 7
+    BAD_MAP = 8
+    TOO_SHORT = 9
+    BAD_MOD = 10
+    COOP_NOT_RANKED = 11
+    MUTUAL_DRAW = 12
+    SINGLE_PLAYER = 13
+    FFA_NOT_RANKED = 14
+    UNEVEN_TEAMS_NOT_RANKED = 15
+    UNKNOWN_RESULT = 16
+    UNLOCKED_TEAMS = 17
+    MULTI_TEAM = 18
+    HAS_AI_PLAYERS = 19
+    CIVILIANS_REVEALED = 20
+    WRONG_DIFFICULTY = 21
+    EXPANSION_DISABLED = 22
+    SPAWN_NOT_FIXED = 23
+    OTHER_UNRANK = 24
+
+
+class FeaturedModType():
+    """
+    String constants for featured mod technical_name
+    """
+    DEFAULT = "ror"
+
+
+class BasicGameInfo(NamedTuple):
+    """
+    Holds basic information about a game that does not change after launch.
+    Fields:
+     - game_id: id of the game
+     - rating_type: str (e.g. "ladder1v1")
+     - map_id: id of the map used
+     - map_name: name of the map used
+     - game_mode: name of the featured mod
+     - galactic_war_planet_name: name of the GW planet this game was played on. or None
+    """
+
+    game_id: int
+    rating_type: Optional[str]
+    map_id: int
+    map_name: str
+    game_mode: str
+    galactic_war_planet_name: str
+    mods: List[int]
+    teams: List[Set[Player]]
+
+
+class EndedGamePlayerSummary(NamedTuple):
+    player_id: int
+    team_id: int
+    faction: Faction
+    outcome: GameOutcome
+
+    def to_dict(self):
+        return {
+            "player_id": self.player_id,
+            "team_id": self.team_id,
+            "faction": self.faction.name,
+            "outcome": self.outcome.name
+        }
+
+
+class EndedGameInfo(NamedTuple):
+    """
+    Holds the outcome of an ended game.
+    Fields:
+     - game_id: id of the game
+     - rating_type: str (e.g. "ladder1v1")
+     - map_id: id of the map used
+     - game_mode: name of the featured mod
+     - validity: ValidityState (e.g. VALID or TOO_SHORT)
+     - team_summaries: a list of TeamRatingSummaries containing IDs of players
+       on the team and the team's outcome
+    """
+
+    game_id: int
+    rating_type: Optional[str]
+    map_id: int
+    map_name: Union[str, None]
+    game_mode: str
+    galactic_war_planet_name: str
+    mods: List[int]
+    commander_kills: Dict[str, int]
+    validity: ValidityState
+    ended_game_player_summary: List[EndedGamePlayerSummary]
+
+    @classmethod
+    def from_basic(
+        cls,
+        basic_info: BasicGameInfo,
+        validity: ValidityState,
+        team_outcomes: List[GameOutcome],
+        commander_kills: Dict[str, int],
+    ) -> "EndedGameInfo":
+        if len(basic_info.teams) != len(team_outcomes):
+            raise ValueError(
+                "Team sets of basic_info and team outcomes must refer to the "
+                "same number of teams in the same order."
+            )
+
+        [EndedGamePlayerSummary(player.id, team_number, player.faction, outcome)
+         for team_number, (outcome, team) in enumerate(zip(team_outcomes, basic_info.teams))
+         for player in team]
+
+        return cls(
+            basic_info.game_id,
+            basic_info.rating_type,
+            basic_info.map_id,
+            basic_info.map_name,
+            basic_info.game_mode,
+            basic_info.galactic_war_planet_name,
+            basic_info.mods,
+            commander_kills,
+            validity,
+            [EndedGamePlayerSummary(player.id, team_number, player.faction, outcome)
+             for team_number, (outcome, team) in enumerate(zip(team_outcomes, basic_info.teams))
+             for player in team]
+        )
+
+    def to_dict(self):
+        return {
+            "game_id": self.game_id,
+            "rating_type": self.rating_type
+            if self.rating_type is not None
+            else "None",
+            "map_id": self.map_id,
+            "featured_mod": self.game_mode,
+            "galactic_war_planet_name": self.galactic_war_planet_name,
+            "sim_mod_ids": self.mods,
+            "commander_kills": self.commander_kills,
+            "validity": self.validity.name,
+            "ended_game_player_summary": [player_data.to_dict()
+                                       for player_data in self.ended_game_player_summary]
+        }
+
+
+@dataclass
+class OutcomeLikelihoods:
+    pwin: float
+    pdraw: float
+    plose: float
+
+
+class _FATrue(object):
+    __slots__ = ()
+
+    def __eq__(self, other: Any) -> bool:
+        if isinstance(other, str):
+            other = other.lower()
+
+        return other in (True, "true", "on", "yes", 1)
+
+
+class _FAFalse(object):
+    __slots__ = ()
+
+    def __eq__(self, other: Any) -> bool:
+        if isinstance(other, str):
+            other = other.lower()
+
+        return other in (False, "false", "off", "no", 0)
+
+
+class FA(object):
+    __slots__ = ()
+
+    TRUE = _FATrue()
+    FALSE = _FAFalse()
