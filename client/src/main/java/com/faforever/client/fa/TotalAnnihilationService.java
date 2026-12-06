@@ -130,9 +130,7 @@ public class TotalAnnihilationService {
     Path logFile = preferencesService.getNewLogFile("registerdplay", gameId);
 
     List<String> command = new ArrayList<>();
-    if (org.bridj.Platform.isLinux()) {
-      command.add("wine");
-    }
+    WineSupport.prefix(command);
 
     command.addAll(List.of(
         exePath.toAbsolutePath().toString(),
@@ -156,9 +154,7 @@ public class TotalAnnihilationService {
     Path logFile = preferencesService.getNewLogFile("talauncher", gameGUID);
 
     List<String> command = new ArrayList<>();
-    if (org.bridj.Platform.isLinux()) {
-      command.add("wine");
-    }
+    WineSupport.prefix(command);
 
     command.addAll(List.of(
         exePath.toAbsolutePath().toString(),
@@ -179,9 +175,11 @@ public class TotalAnnihilationService {
       Path logFile, int launchServerPort, boolean isRated, List<String> args, boolean openAnnihilation,
       @Nullable String oaNetworkVersion
   ) {
-    Path exePath = resolveNativeBinary(org.bridj.Platform.isLinux() ? "gpgnet4ta" : "gpgnet4ta.exe");
+    // AoE Forever: only a Windows gpgnet4ta.exe is built; run it under Wine elsewhere.
+    Path exePath = resolveNativeBinary("gpgnet4ta.exe");
 
     List<String> command = new ArrayList<>();
+    WineSupport.prefix(command);
     command.addAll(List.of(
         exePath.toAbsolutePath().toString(),
         "--lobbybindaddress", bindAddress,
@@ -254,9 +252,7 @@ public class TotalAnnihilationService {
 
   private List<String> getTotalACommand(Path totalA) {
     List<String> command = new ArrayList<>();
-    if (org.bridj.Platform.isLinux()) {
-      command.add("wine");
-    }
+    WineSupport.prefix(command);
     command.add(totalA.toString());
     return command;
   }
@@ -266,9 +262,7 @@ public class TotalAnnihilationService {
     Path exePath = resolveNativeBinary("replayer.exe");
 
     List<String> command = new ArrayList<>();
-    if (org.bridj.Platform.isLinux()) {
-      command.add("wine");
-    }
+    WineSupport.prefix(command);
 
     command.add(exePath.toAbsolutePath().toString());
     if (!openAnnihilation) {
@@ -617,10 +611,12 @@ public class TotalAnnihilationService {
    */
   private void freePort47624(boolean openAnnihilation) {
     try {
-      if (org.bridj.Platform.isLinux()) {
-        for (String executable : openAnnihilation ? List.of("gpgnet4ta") : List.of("dplaysvr.exe", "gpgnet4ta")) {
+      if (WineSupport.needsWine()) {
+        // Under Wine these show up as Windows exe names; this also frees the port from other
+        // Wine bottles (e.g. TA Forever's dplaysvr.exe), which otherwise breaks hosting.
+        for (String executable : openAnnihilation ? List.of("gpgnet4ta.exe") : List.of("dplaysvr.exe", "gpgnet4ta.exe")) {
           ProcessBuilder processBuilder = new ProcessBuilder();
-          processBuilder.command(List.of("killall", executable));
+          processBuilder.command(List.of("pkill", "-f", executable));
           processBuilder.start().waitFor();
         }
       } else if (org.bridj.Platform.isWindows()) {

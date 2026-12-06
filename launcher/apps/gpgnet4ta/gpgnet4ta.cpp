@@ -621,6 +621,9 @@ int doMain(int argc, char* argv[])
     parser.addOption(QCommandLineOption("country", "Player country code.", "code"));
     parser.addOption(QCommandLineOption("democompilerdebugreq", "host:port/gameid of TA Demo Compiler to issue debug req to", "democompilerdebugreq"));
     parser.addOption(QCommandLineOption("democompilerurl", "host:port/gameid of TA Demo Compiler", "democompilerurl"));
+    // Sent by newer TAF clients; accepted (not used yet) so the parser doesn't reject the command line.
+    parser.addOption(QCommandLineOption("democompilertls", "Use TLS to the demo compiler (true/false). Accepted for client compatibility.", "democompilertls", "false"));
+    parser.addOption(QCommandLineOption("democompilerplainport", "Plaintext fallback port for the demo compiler. Accepted for client compatibility.", "democompilerplainport", "0"));
     parser.addOption(QCommandLineOption("deviation", "Player rating deviation.", "deviation"));
     parser.addOption(QCommandLineOption("gamemod", "Game to launch: AOE (Age of Empires) or ROR (The Rise of Rome).", "gamemod", DEFAULT_DPLAY_REGISTERED_GAME_MOD));
     parser.addOption(QCommandLineOption("gameid", "Server supplied ID of the game", "gameid", 0));

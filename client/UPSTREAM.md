@@ -8,3 +8,4 @@ AoE Forever changes so far:
 - `src/main/resources/application-dev.yml`: points at the local dev stack (`CLIENT_PROFILE=dev`).
 - `fxstage/build.gradle`: Lombok 1.18.32 so it compiles on JDK 21 too.
 - `build.gradle`: accept `mac` / `mac-aarch64` JavaFX platforms (launcher runs under Wine there).
+- `fa/WineSupport.java`: launcher exes run under Wine on Linux/macOS (`AOEF_WINE`, `WINEPREFIX`); gpgnet4ta is always the Windows build.
