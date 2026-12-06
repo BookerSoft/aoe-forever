@@ -61,7 +61,13 @@ CASE_SENSITIVE_MAP_NAMES: false
 YML
 chown root:aoef "$ETC/server.yml"; chmod 640 "$ETC/server.yml"
 
-echo "== migrations"
+echo "== schema"
+if [ "$(mysql -N faf -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='faf'")" = 0 ]; then
+  # Old migrations use MySQL 5.7-only syntax; load the v126 snapshot, then apply newer migrations.
+  mysql faf < "$APP/src/db/schema-v126.sql"
+  mysql faf -e "CREATE TABLE IF NOT EXISTS aoef_schema_history (version INT PRIMARY KEY, script VARCHAR(255) NOT NULL, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
+    INSERT IGNORE INTO aoef_schema_history (version, script) SELECT CAST(version AS UNSIGNED), script FROM schema_version WHERE version IS NOT NULL AND version <> '';"
+fi
 /usr/local/sbin/aoe-forever-migrate
 
 if [ "$SEED" = 1 ]; then

@@ -41,6 +41,7 @@ echo "== python venv"
 python3 -m venv "$APP/venv"
 "$APP/venv/bin/pip" install -q --upgrade pip wheel
 "$APP/venv/bin/pip" install -q -r "$APP/src/server/requirements.txt"
+"$APP/venv/bin/pip" install -q cryptography   # MySQL 8 caching_sha2_password auth
 "$APP/venv/bin/pip" install -q -e "$APP/src/server"
 chown -R aoef:aoef "$APP"
 
