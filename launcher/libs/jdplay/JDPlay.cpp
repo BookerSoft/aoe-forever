@@ -540,12 +540,16 @@ namespace jdplay {
         }
 
         // populate session description ******************************************************************
-        dpSessionNameStorage = L"TAF Game";
+        dpSessionNameStorage = L"AoE Forever Game";
         dpSessionPasswordStorage = L"";
         dpSessionDesc.dwSize = sizeof(DPSESSIONDESC2);
         dpSessionDesc.dwFlags = 0;									// optional: DPSESSION_MIGRATEHOST
         dpSessionDesc.guidApplication = gameID;						// Game GUID
-        dpSessionDesc.guidInstance = gameID;						// ID for the session instance
+        // Host: a fresh instance GUID per session (TAF reused the app GUID here).
+        // Joiners overwrite this with the found session's guidInstance.
+        if (!isHost || FAILED(CoCreateGuid(&dpSessionDesc.guidInstance))) {
+            dpSessionDesc.guidInstance = gameID;
+        }
         dpSessionDesc.lpszSessionName = (wchar_t *)dpSessionNameStorage.c_str();
         dpSessionDesc.dwMaxPlayers = maxPlayers;					// Maximum # players allowed in session
         dpSessionDesc.dwCurrentPlayers = 0;							// Current # players in session (read only)
@@ -789,7 +793,7 @@ namespace jdplay {
             dpSessionDesc.dwUser3 = lpFoundSD->dwUser3;
             dpSessionDesc.dwUser4 = lpFoundSD->dwUser4;
 
-            dpSessionNameStorage = L"TAF Game";
+            dpSessionNameStorage = L"AoE Forever Game";
             if (lpFoundSD->lpszSessionName)
             {
                 dpSessionNameStorage = lpFoundSD->lpszSessionName;
