@@ -47,6 +47,7 @@ chown -R aoef:aoef "$APP"
 
 echo "== config, scripts, services"
 install -d -m 750 -o root -g aoef "$ETC"
+install -d -o aoef -g aoef /content /content/replays   # the server writes replay metadata here (hardcoded path)
 install -m 755 "$APP/src/deploy/proxmox/firstboot.sh" /usr/local/sbin/aoe-forever-firstboot
 install -m 755 "$APP/src/deploy/proxmox/migrate.sh" /usr/local/sbin/aoe-forever-migrate
 install -m 644 "$APP/src/deploy/proxmox/aoe-forever-server.service" /etc/systemd/system/
