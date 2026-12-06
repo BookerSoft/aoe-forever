@@ -58,6 +58,7 @@ USE_POLICY_SERVER: false
 ENABLE_METRICS: false
 TADA_UPLOAD_ENABLE: false
 CASE_SENSITIVE_MAP_NAMES: false
+IRC_HOSTSTRING: ""   # no IRC server yet; set to "nick:~host:port" style hoststring to enable
 YML
 chown root:aoef "$ETC/server.yml"; chmod 640 "$ETC/server.yml"
 

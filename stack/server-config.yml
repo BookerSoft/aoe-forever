@@ -14,3 +14,4 @@ ENABLE_METRICS: false
 TADA_UPLOAD_ENABLE: false
 QUEUE_POP_TIME_MAX: 30
 CASE_SENSITIVE_MAP_NAMES: false
+IRC_HOSTSTRING: ""   # no IRC server yet; set to "nick:~host:port" style hoststring to enable

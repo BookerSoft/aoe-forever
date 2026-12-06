@@ -92,6 +92,9 @@ class IrcService(Service):
 
     async def _run_bot(self):
         """Run the IRC bot with reconnection logic."""
+        if not config.IRC_HOSTSTRING:
+            self._logger.info("IRC_HOSTSTRING is empty; IRC bridge disabled")
+            return
         backoff = config.IRC_RECONNECT_DELAY
         while self._accept_input:
             try:
