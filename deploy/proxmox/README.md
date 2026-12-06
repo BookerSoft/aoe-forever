@@ -5,7 +5,9 @@ On the Proxmox host, as root:
 
 ```sh
 curl -fsSLO https://raw.githubusercontent.com/BookerSoft/aoe-forever/main/deploy/proxmox/create-lxc.sh
-bash create-lxc.sh --ctid 950 --storage local-lvm --bridge vmbr0            # a running server (DHCP)
+bash create-lxc.sh                                                            # text UI: CT ID, disk storage + size,
+                                                                              # OS-template storage, CPU/RAM, network, template?
+bash create-lxc.sh --ctid 950 --storage local-lvm --disk 16 --tmpl-storage local   # same, no menu
 bash create-lxc.sh --ctid 950 --ip 192.168.1.50/24,gw=192.168.1.1           # static IP
 bash create-lxc.sh --ctid 9000 --template                                     # a reusable template
 pct clone 9000 951 --hostname aoe-lobby --full && pct start 951               # server from the template
