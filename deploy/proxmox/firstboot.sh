@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# AoE Forever: one-time setup on a container's first start (run by aoe-forever-firstboot.service).
+# Creates random passwords, the MySQL database/user, the RabbitMQ vhost/user, applies migrations,
+# loads AoE/RoR game types, and writes /etc/aoe-forever/server.yml.
+# Set AOEF_SEED_TEST_USERS=0 in /etc/aoe-forever/firstboot.env to skip the Host/Guest test logins.
+set -euo pipefail
+ETC=/etc/aoe-forever
+APP=/opt/aoe-forever
+DONE="$ETC/.firstboot-done"
+[ -f "$DONE" ] && exit 0
+[ -f "$ETC/firstboot.env" ] && . "$ETC/firstboot.env"
+SEED="${AOEF_SEED_TEST_USERS:-1}"
+
+# Fresh machine identity if this came from a template.
+if [ ! -s /etc/machine-id ]; then systemd-machine-id-setup; fi
+ls /etc/ssh/ssh_host_*_key >/dev/null 2>&1 || { [ -x /usr/bin/ssh-keygen ] && ssh-keygen -A || true; }
+
+DB_PASS=$(openssl rand -hex 16)
+MQ_PASS=$(openssl rand -hex 16)
+
+echo "== waiting for MySQL and RabbitMQ"
+for i in $(seq 60); do mysqladmin ping --silent 2>/dev/null && break; sleep 2; done
+for i in $(seq 60); do rabbitmqctl status >/dev/null 2>&1 && break; sleep 2; done
+
+echo "== database"
+mysql <<SQL
+CREATE DATABASE IF NOT EXISTS faf CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER IF NOT EXISTS 'aoef'@'localhost' IDENTIFIED BY '${DB_PASS}';
+ALTER USER 'aoef'@'localhost' IDENTIFIED BY '${DB_PASS}';
+GRANT ALL PRIVILEGES ON faf.* TO 'aoef'@'localhost';
+FLUSH PRIVILEGES;
+SQL
+
+echo "== rabbitmq"
+rabbitmqctl add_vhost /faf-lobby 2>/dev/null || true
+rabbitmqctl add_user faf-lobby "$MQ_PASS" 2>/dev/null || rabbitmqctl change_password faf-lobby "$MQ_PASS"
+rabbitmqctl set_permissions -p /faf-lobby faf-lobby ".*" ".*" ".*"
+
+cat > "$ETC/secrets.env" <<ENV
+DB_PASSWORD=${DB_PASS}
+MQ_PASSWORD=${MQ_PASS}
+ENV
+chmod 600 "$ETC/secrets.env"
+
+cat > "$ETC/server.yml" <<YML
+# AoE Forever lobby server config (overrides server/server/config.py defaults).
+LOG_LEVEL: "INFO"
+DB_SERVER: "127.0.0.1"
+DB_LOGIN: "aoef"
+DB_PASSWORD: "${DB_PASS}"
+DB_NAME: "faf"
+MQ_SERVER: "127.0.0.1"
+MQ_USER: "faf-lobby"
+MQ_PASSWORD: "${MQ_PASS}"
+MQ_VHOST: "/faf-lobby"
+USE_API: false
+USE_POLICY_SERVER: false
+ENABLE_METRICS: false
+TADA_UPLOAD_ENABLE: false
+CASE_SENSITIVE_MAP_NAMES: false
+YML
+chown root:aoef "$ETC/server.yml"; chmod 640 "$ETC/server.yml"
+
+echo "== migrations"
+/usr/local/sbin/aoe-forever-migrate
+
+if [ "$SEED" = 1 ]; then
+  echo "== AoE/RoR game types + test logins (Host/Guest, password ananab)"
+  mysql faf < "$APP/src/db/aoe-bootstrap.sql"
+fi
+
+touch "$DONE"
+echo "== first boot setup done"

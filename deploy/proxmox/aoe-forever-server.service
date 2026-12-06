@@ -1,0 +1,18 @@
+[Unit]
+Description=AoE Forever lobby server
+After=network-online.target mysql.service mariadb.service rabbitmq-server.service aoe-forever-firstboot.service
+Requires=aoe-forever-firstboot.service
+Wants=network-online.target
+
+[Service]
+User=aoef
+Group=aoef
+WorkingDirectory=/opt/aoe-forever/src/server
+Environment=CONFIGURATION_FILE=/etc/aoe-forever/server.yml
+ExecStart=/opt/aoe-forever/venv/bin/python server.py
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=100000
+
+[Install]
+WantedBy=multi-user.target

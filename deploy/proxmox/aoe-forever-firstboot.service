@@ -1,0 +1,13 @@
+[Unit]
+Description=AoE Forever first-boot setup (database, passwords, migrations)
+After=network-online.target mysql.service mariadb.service rabbitmq-server.service
+Wants=network-online.target
+ConditionPathExists=!/etc/aoe-forever/.firstboot-done
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/aoe-forever-firstboot
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
