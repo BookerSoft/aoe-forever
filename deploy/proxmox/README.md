@@ -18,9 +18,8 @@ What happens:
   (`/etc/aoe-forever/secrets.env`), database `faf` from `db/schema-v126.sql`, newer migrations
   (`aoe-forever-migrate`), AoE/RoR game types and ladder queues from `db/aoe-bootstrap.sql`, and
   `/etc/aoe-forever/server.yml`.
-  - `db/aoe-bootstrap.sql` also adds test logins **Host** and **Guest** (password `ananab`). To skip all seed data,
-    put `AOEF_SEED_TEST_USERS=0` in `/etc/aoe-forever/firstboot.env` before the first start; otherwise delete those
-    logins before opening the server to the internet.
+  - It also keeps test logins **Host** and **Guest** (password `ananab`). To leave them out, put
+    `AOEF_SEED_TEST_USERS=0` in `/etc/aoe-forever/firstboot.env` before the first start (in a template, before cloning).
 - `aoe-forever-server` runs the lobby: TCP **8001** (Java client) and **8002** (JSON). Control port 4000 is localhost only.
 
 Day to day:

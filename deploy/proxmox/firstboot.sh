@@ -2,7 +2,7 @@
 # AoE Forever: one-time setup on a container's first start (run by aoe-forever-firstboot.service).
 # Creates random passwords, the MySQL database/user, the RabbitMQ vhost/user, applies migrations,
 # loads AoE/RoR game types, and writes /etc/aoe-forever/server.yml.
-# Set AOEF_SEED_TEST_USERS=0 in /etc/aoe-forever/firstboot.env to skip the Host/Guest test logins.
+# Set AOEF_SEED_TEST_USERS=0 in /etc/aoe-forever/firstboot.env to remove the Host/Guest test logins.
 set -euo pipefail
 ETC=/etc/aoe-forever
 APP=/opt/aoe-forever
@@ -71,9 +71,13 @@ if [ "$(mysql -N faf -e "SELECT COUNT(*) FROM information_schema.tables WHERE ta
 fi
 /usr/local/sbin/aoe-forever-migrate
 
+echo "== AoE/RoR game types, ladder queues"
+mysql faf < "$APP/src/db/aoe-bootstrap.sql"
 if [ "$SEED" = 1 ]; then
-  echo "== AoE/RoR game types + test logins (Host/Guest, password ananab)"
-  mysql faf < "$APP/src/db/aoe-bootstrap.sql"
+  echo "   keeping test logins Host/Guest (password ananab)"
+else
+  mysql faf -e "SET FOREIGN_KEY_CHECKS=0; DELETE FROM uniqueid_exempt WHERE user_id IN (1,2); DELETE FROM user_group_assignment WHERE user_id IN (1,2); DELETE FROM lobby_admin WHERE user_id IN (1,2); DELETE FROM avatars WHERE idUser IN (1,2); DELETE FROM login WHERE id IN (1,2); SET FOREIGN_KEY_CHECKS=1;"
+  echo "   test logins removed"
 fi
 
 touch "$DONE"
