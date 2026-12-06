@@ -7,8 +7,8 @@ DB=faf
 mysql "$DB" -e "CREATE TABLE IF NOT EXISTS aoef_schema_history (version INT PRIMARY KEY, script VARCHAR(255) NOT NULL, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)"
 applied=$(mysql -N "$DB" -e "SELECT version FROM aoef_schema_history")
 n=0
-for f in $(ls "$DIR"/V*__*.sql | sort -t V -k2 -n -V); do
-  base=$(basename "$f")
+for base in $(ls "$DIR" | grep -E '^V[0-9]+__.*\.sql$' | sort -V); do
+  f="$DIR/$base"
   v=${base#V}; v=${v%%__*}
   if grep -qx "$v" <<<"$applied"; then continue; fi
   echo "  applying $base"
