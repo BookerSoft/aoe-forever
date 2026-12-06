@@ -7,8 +7,10 @@
 //
 // A working host launch drops the game straight into the multiplayer setup screen.
 // The DirectPlay log is written to aoelobbytest-jdplay.log in the current folder.
+// The tool stays running until the game exits.
 
 #include <iostream>
+#include <windows.h>
 #include <string>
 
 #include "aoeprofile/GameProfile.h"
@@ -71,12 +73,22 @@ int main(int argc, char* argv[])
         }
     }
 
-    std::cout << "launching game; this waits until the game exits" << std::endl;
+    std::cout << "launching game" << std::endl;
     if (!jd.launch(true))
     {
         std::cerr << "launch failed: " << jd.getLastError() << std::endl;
         return 1;
     }
-    std::cout << "game exited" << std::endl;
+
+    // JDPlay::launch returns as soon as the game process starts. The lobby object must stay
+    // alive until the game has read its connection settings, so wait for the game to exit
+    // (talauncher does the same with a polling timer).
+    std::cout << "game started; waiting for it to exit" << std::endl;
+    DWORD exitCode = 0;
+    while (jd.pollStillActive(exitCode))
+    {
+        Sleep(500);
+    }
+    std::cout << "game exited with code " << exitCode << std::endl;
     return 0;
 }
