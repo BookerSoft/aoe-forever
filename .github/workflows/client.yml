@@ -1,0 +1,59 @@
+name: Client
+
+on:
+  push:
+    paths: ["client/**", ".github/workflows/client.yml"]
+  pull_request:
+    paths: ["client/**", ".github/workflows/client.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [win, mac-aarch64]
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "20.0.2+9"
+          cache: gradle
+
+      # TAF's native downloads (gpgnet4ta, ice adapter, toolbox) are skipped: AoE Forever
+      # ships its own launcher (launcher/, published on the launcher-builds branch).
+      - name: Build
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon -PjavafxPlatform=${{ matrix.platform }} -x test -x downloadNativeDependencies installDist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aoe-client-${{ matrix.platform }}
+          path: client/build/install
+
+      - name: Publish to client-builds branch
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          set -e
+          out=$(mktemp -d)
+          cd "$out"
+          git init -q
+          git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git"
+          if git fetch -q --depth 1 origin client-builds; then git checkout -q -b client-builds FETCH_HEAD; else git checkout -q -b client-builds; fi
+          rm -rf "${{ matrix.platform }}"
+          cp -r "$GITHUB_WORKSPACE/client/build/install" "${{ matrix.platform }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Client build (${{ matrix.platform }}) from ${GITHUB_SHA}" || exit 0
+          for i in 1 2 3 4; do git push -q origin client-builds && break; git fetch -q --depth 1 origin client-builds && git rebase -q FETCH_HEAD || true; sleep 5; done

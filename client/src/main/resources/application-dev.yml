@@ -1,0 +1,21 @@
+# AoE Forever: local dev stack (see ../../../../stack/README.md). Run with CLIENT_PROFILE=dev.
+faf-client:
+  server:
+    host: 127.0.0.1
+    port: 8001
+
+  irc:
+    host: 127.0.0.1
+
+  replay:
+    remote-host: 127.0.0.1
+
+  website:
+    base-url: http://127.0.0.1:8020
+
+  api:
+    base-url: http://127.0.0.1:8010
+    client-id: 3bc8282c-7730-11e5-8bcf-feff819cdc9f
+    client-secret: 6035bd78-7730-11e5-8bcf-feff819cdc9f
+
+  use-remote-preferences: false
