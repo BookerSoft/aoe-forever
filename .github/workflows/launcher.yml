@@ -1,6 +1,7 @@
 name: Launcher and Mac app
 
-# Windows: the launcher (gpgnet4ta.exe, talauncher.exe, replayer.exe and their DLLs), zipped.
+# Windows: the launcher alone (gpgnet4ta.exe, talauncher.exe, replayer.exe and their DLLs), and
+#          "AoE Forever", the lobby client as AoE Forever.exe with its own Java runtime and the launcher.
 # macOS:   "AoE Forever.app", the lobby client with its own Java runtime and the Windows launcher
 #          inside (the client runs the launcher and the games under Wine).
 #
@@ -12,9 +13,9 @@ on:
   push:
     branches: [main]
     tags: ['v*']
-    paths: ['launcher/**', 'client/**', 'packaging/macos/**', '.github/workflows/launcher.yml']
+    paths: ['launcher/**', 'client/**', 'packaging/**', '.github/workflows/launcher.yml']
   pull_request:
-    paths: ['launcher/**', 'client/**', 'packaging/macos/**', '.github/workflows/launcher.yml']
+    paths: ['launcher/**', 'client/**', 'packaging/**', '.github/workflows/launcher.yml']
   workflow_dispatch:
 
 permissions:
@@ -93,8 +94,42 @@ jobs:
           path: dist/AoE-Forever-mac-aarch64.zip
           if-no-files-found: error
 
+  windows-app:
+    needs: windows-x86
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "20.0.2+9"
+          cache: gradle
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: aoe-launcher-win-x86
+          path: launcher-bin
+
+      - name: Build client
+        working-directory: client
+        shell: bash
+        run: |
+          ./gradlew --no-daemon -PjavafxPlatform=win downloadIceAdapter
+          ./gradlew --no-daemon -PjavafxPlatform=win -x test -x downloadNativeDependencies installDist
+
+      - name: Package AoE Forever (Windows)
+        shell: pwsh
+        run: packaging/windows/build-app.ps1 launcher-bin dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aoe-forever-win-x64
+          path: dist/AoE-Forever-win-x64.zip
+          if-no-files-found: error
+
   release:
-    needs: [windows-x86, mac-app]
+    needs: [windows-x86, mac-app, windows-app]
     # Manual runs (Actions > Launcher and Mac app > Run workflow) also refresh nightly, from any branch.
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')))
     runs-on: ubuntu-latest
@@ -112,13 +147,18 @@ jobs:
           name: aoe-forever-mac-aarch64
           path: dist
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: aoe-forever-win-x64
+          path: dist
+
       - name: Zip the Windows launcher
         run: (cd launcher-win-x86 && zip -qr ../dist/AoE-Forever-launcher-win-x86.zip .)
 
       - name: Publish release
         run: |
           set -e
-          files="dist/AoE-Forever-launcher-win-x86.zip dist/AoE-Forever-mac-aarch64.zip"
+          files="dist/AoE-Forever-win-x64.zip dist/AoE-Forever-launcher-win-x86.zip dist/AoE-Forever-mac-aarch64.zip"
           if [ "${GITHUB_REF_TYPE}" = tag ]; then
             gh release create "${GITHUB_REF_NAME}" $files --verify-tag --generate-notes --title "AoE Forever ${GITHUB_REF_NAME}"
           else
@@ -127,6 +167,6 @@ jobs:
               || gh api -X POST "repos/${GH_REPO}/git/refs" -f ref=refs/tags/nightly -f sha="${GITHUB_SHA}"
             gh release view nightly >/dev/null 2>&1 \
               || gh release create nightly --prerelease --title "Nightly build" \
-                   --notes "Latest build. Mac: unzip, then right-click AoE Forever.app and choose Open the first time (the app is not notarized)."
+                   --notes "Latest build. Windows: unzip AoE-Forever-win-x64.zip and run AoE Forever.exe. Mac: unzip, then right-click AoE Forever.app and choose Open the first time (the app is not notarized)."
             gh release upload nightly $files --clobber
           fi

@@ -27,3 +27,8 @@ prefix=/Volumes/Games/94565E90-BDA5-47BD-B155-2BB7A1BC1738
 ```
 
 `WINE_LARGE_ADDRESS_AWARE=1` is always set (the games need it at 4K).
+
+## Windows
+
+`packaging/windows/build-app.ps1` makes `AoE-Forever-win-x64.zip`: unzip it anywhere and run **AoE Forever.exe**
+(Java is included). The launcher alone is `AoE-Forever-launcher-win-x86.zip`.
