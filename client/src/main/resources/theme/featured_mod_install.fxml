@@ -71,6 +71,18 @@
                 </VBox>
                 <Separator/>
             </VBox>
+            <VBox fx:id="discInstallBox" spacing="6">
+                <Label text="%installFromDisc.label" styleClass="header"/>
+                <Label text="%installFromDisc.description" wrapText="true" prefWidth="480"/>
+                <HBox spacing="10">
+                    <Button fx:id="discInstallButton" mnemonicParsing="false" onAction="#onInstallFromDiscButton"
+                            text="%installFromDisc.button"/>
+                    <CheckBox fx:id="discFullInstallCheckBox" mnemonicParsing="false" selected="true"
+                              text="%installFromDisc.full"/>
+                </HBox>
+                <Label fx:id="discStatusLabel" wrapText="true" prefWidth="480"/>
+                <Separator/>
+            </VBox>
             <CheckBox fx:id="useExistingCheckBox" mnemonicParsing="false" text="%installFeaturedMod.useExistingCheckBox"
                       GridPane.rowIndex="0" GridPane.columnIndex="1">
               <tooltip><Tooltip text="%installFeaturedMod.useExistingCheckBox.tooltip"/></tooltip>
