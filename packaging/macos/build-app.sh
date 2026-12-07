@@ -1,6 +1,6 @@
 #!/bin/bash
 # Packages "AoE Forever.app" for macOS (Apple Silicon) from:
-#   - the lobby client, built first with: (cd client && ./gradlew -PjavafxPlatform=mac-aarch64 downloadIceAdapter installDist)
+#   - the lobby client, built first with: see the mac-app job in .github/workflows/launcher.yml
 #   - the Windows launcher build (gpgnet4ta.exe, talauncher.exe, ... and DLLs), which the client runs under Wine
 #
 # Usage: packaging/macos/build-app.sh <launcher bin dir> <output dir>

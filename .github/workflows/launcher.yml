@@ -80,7 +80,9 @@ jobs:
         working-directory: client
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon -PjavafxPlatform=mac-aarch64 -x test downloadIceAdapter installDist
+          # TAF's other native downloads are skipped, as in client.yml (there is no faf-uid for macOS).
+          ./gradlew --no-daemon -PjavafxPlatform=mac-aarch64 downloadIceAdapter
+          ./gradlew --no-daemon -PjavafxPlatform=mac-aarch64 -x test -x downloadNativeDependencies installDist
 
       - name: Package AoE Forever.app
         run: packaging/macos/build-app.sh launcher-bin dist
