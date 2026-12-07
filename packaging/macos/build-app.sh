@@ -81,6 +81,13 @@ else
   echo "warning: faf-ice-adapter.jar not downloaded; online games will not connect" >&2
 fi
 
+# Check it is a complete, self-contained app bundle.
+for f in "Contents/Info.plist" "Contents/MacOS/$app_name" "Contents/runtime/Contents/Home/bin/java" \
+         "Contents/app/$main_jar" "Contents/app/natives/bin/gpgnet4ta.exe"; do
+  [ -e "$app/$f" ] || { echo "app bundle is missing $f" >&2; exit 1; }
+done
+echo "App bundle contents:"; (cd "$work/out" && find "$app_name.app" -maxdepth 3 | sort)
+
 # Adding files broke jpackage's signature; sign again ad hoc (Apple Silicon refuses unsigned code).
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
