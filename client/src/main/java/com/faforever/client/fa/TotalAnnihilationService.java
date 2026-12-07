@@ -619,7 +619,7 @@ public class TotalAnnihilationService {
           processBuilder.command(List.of("pkill", "-f", executable));
           processBuilder.start().waitFor();
         }
-      } else if (org.bridj.Platform.isWindows()) {
+      } else if (com.faforever.client.os.OperatingSystem.isWindows()) {
         for (String executable : List.of("gpgnet4ta.exe")) {
           ProcessBuilder processBuilder = new ProcessBuilder();
           processBuilder.command(List.of("taskkill", "/F", "/IM", executable));

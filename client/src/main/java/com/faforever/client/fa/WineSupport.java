@@ -48,7 +48,7 @@ public final class WineSupport {
   }
 
   public static boolean needsWine() {
-    return !org.bridj.Platform.isWindows();
+    return !com.faforever.client.os.OperatingSystem.isWindows();
   }
 
   public static String wineBinary() {

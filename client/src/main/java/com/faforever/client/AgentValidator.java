@@ -29,8 +29,7 @@ public class AgentValidator {
     for (String arg : inputArgs) {
       if (arg.startsWith("-javaagent:")) {
         String agentPath = arg.substring("-javaagent:".length());
-        if (!agentPath.replace("\\", "/").equals(KNOWN_AGENT_PREFIX_DEV) &&
-            !agentPath.replace("\\", "/").equals(KNOWN_AGENT_PREFIX_RELEASE)) {
+        if (!isKnownAgent(agentPath)) {
           JOptionPane.showMessageDialog(null,
               "Unexpected javaagent detected:\n" + agentPath,
               "Agent Validation Error",
@@ -39,5 +38,18 @@ public class AgentValidator {
         }
       }
     }
+  }
+
+  /**
+   * The webview patch, by the relative paths of a dev run or the install4j build, or by an absolute
+   * path ending in webview-patch.jar: the jpackage builds (macOS .app, Windows app image) pass
+   * $APPDIR/webview-patch.jar, which jpackage expands to an absolute path inside the app.
+   */
+  static boolean isKnownAgent(String agentPath) {
+    String normalized = agentPath.replace("\\", "/");
+    if (normalized.equals(KNOWN_AGENT_PREFIX_DEV) || normalized.equals(KNOWN_AGENT_PREFIX_RELEASE)) {
+      return true;
+    }
+    return Paths.get(agentPath).isAbsolute() && normalized.endsWith("/webview-patch.jar");
   }
 }

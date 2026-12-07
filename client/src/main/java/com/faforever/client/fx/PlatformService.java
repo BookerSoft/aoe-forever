@@ -57,6 +57,8 @@ public class PlatformService {
       }
       ProcessBuilder builder = new ProcessBuilder("xdg-open", path.toAbsolutePath().toString());
       builder.start();
+    } else if (Platform.isMac()) {
+      new ProcessBuilder("open", "-R", path.toAbsolutePath().toString()).start();
     }
   }
 
