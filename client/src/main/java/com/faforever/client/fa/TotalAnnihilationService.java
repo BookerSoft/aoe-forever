@@ -638,6 +638,7 @@ public class TotalAnnihilationService {
     ProcessBuilder processBuilder = new ProcessBuilder();
     processBuilder.directory(launchWorkingDirectory.toFile());
     processBuilder.command(launchCommand);
+    WineSupport.configure(processBuilder);
 
     // Redact before logging: the gpgnet4ta command line carries --hashtoken <api access token>.
     // The ProcessBuilder keeps the real command.
