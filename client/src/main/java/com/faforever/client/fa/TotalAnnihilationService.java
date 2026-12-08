@@ -619,7 +619,7 @@ public class TotalAnnihilationService {
           processBuilder.command(List.of("pkill", "-f", executable));
           processBuilder.start().waitFor();
         }
-      } else if (org.bridj.Platform.isWindows()) {
+      } else if (com.faforever.client.os.OperatingSystem.isWindows()) {
         for (String executable : List.of("gpgnet4ta.exe")) {
           ProcessBuilder processBuilder = new ProcessBuilder();
           processBuilder.command(List.of("taskkill", "/F", "/IM", executable));
@@ -638,6 +638,7 @@ public class TotalAnnihilationService {
     ProcessBuilder processBuilder = new ProcessBuilder();
     processBuilder.directory(launchWorkingDirectory.toFile());
     processBuilder.command(launchCommand);
+    WineSupport.configure(processBuilder);
 
     // Redact before logging: the gpgnet4ta command line carries --hashtoken <api access token>.
     // The ProcessBuilder keeps the real command.

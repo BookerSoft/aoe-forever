@@ -178,11 +178,11 @@ public class InstallFeaturedModTask extends CompletableTask<Path> {
     else {
       for (FeaturedModInstallFolders folders : featuredModInstallSpecs.getFolders()) {
         if (folders.getPlatforms() == null || folders.getPlatforms().isEmpty() ||
-            (folders.getPlatforms().contains("win7") && org.bridj.Platform.isWindows7()) ||
-            (folders.getPlatforms().contains("win8") && org.bridj.Platform.isWindows()) ||
-            (folders.getPlatforms().contains("win10") && org.bridj.Platform.isWindows()) ||
-            (folders.getPlatforms().contains("linux") && org.bridj.Platform.isLinux()) ||
-            (folders.getPlatforms().contains("mac") && org.bridj.Platform.isMacOSX())) {
+            (folders.getPlatforms().contains("win7") && com.faforever.client.os.OperatingSystem.isWindows7()) ||
+            (folders.getPlatforms().contains("win8") && com.faforever.client.os.OperatingSystem.isWindows()) ||
+            (folders.getPlatforms().contains("win10") && com.faforever.client.os.OperatingSystem.isWindows()) ||
+            (folders.getPlatforms().contains("linux") && com.faforever.client.os.OperatingSystem.isLinux()) ||
+            (folders.getPlatforms().contains("mac") && com.faforever.client.os.OperatingSystem.isMacOSX())) {
           extractFeaturedModFiles(downloadTarget, folders.getRegex());
         }
       }

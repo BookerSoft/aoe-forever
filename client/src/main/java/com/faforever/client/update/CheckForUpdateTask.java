@@ -56,11 +56,11 @@ public class CheckForUpdateTask extends CompletableTask<UpdateInfo> {
     String version = latestRelease.getVersion();
 
     URL downloadUrl;
-    if (org.bridj.Platform.isWindows()) {
+    if (com.faforever.client.os.OperatingSystem.isWindows()) {
       downloadUrl = latestRelease.getWindowsUrl();
-    } else if (org.bridj.Platform.isLinux()) {
+    } else if (com.faforever.client.os.OperatingSystem.isLinux()) {
       downloadUrl = latestRelease.getLinuxUrl();
-    } else if (org.bridj.Platform.isMacOSX()) {
+    } else if (com.faforever.client.os.OperatingSystem.isMacOSX()) {
       downloadUrl = latestRelease.getMacUrl();
     } else {
       return null;

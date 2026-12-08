@@ -1,15 +1,29 @@
-name: Build launcher
+name: Launcher and Mac app
+
+# Windows: the launcher alone (gpgnet4ta.exe, talauncher.exe, replayer.exe and their DLLs), and
+#          "AoE Forever", the lobby client as AoE Forever.exe with its own Java runtime and the launcher.
+# macOS:   "AoE Forever.app", the lobby client with its own Java runtime and the Windows launcher
+#          inside (the client runs the launcher and the games under Wine).
+#
+# Every run uploads both as workflow artifacts. Pushes to main and manual runs also refresh the
+# "nightly" pre-release, and a pushed tag such as v0.1.0 makes a release, so the files can be downloaded
+# with a plain link.
 
 on:
   push:
     branches: [main]
-    paths: ['launcher/**', '.github/workflows/launcher.yml']
+    tags: ['v*']
+    paths: ['launcher/**', 'client/**', 'packaging/**', '.github/workflows/launcher.yml']
   pull_request:
-    paths: ['launcher/**', '.github/workflows/launcher.yml']
+    paths: ['launcher/**', 'client/**', 'packaging/**', '.github/workflows/launcher.yml']
   workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: launcher-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   windows-x86:
@@ -43,3 +57,150 @@ jobs:
           git add -A
           git commit -q -m "Launcher build from ${GITHUB_SHA}"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" launcher-builds
+
+  mac-app:
+    needs: windows-x86
+    runs-on: macos-latest   # Apple Silicon (macos-14 is retired)
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "20.0.2+9"
+          cache: gradle
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: aoe-launcher-win-x86
+          path: launcher-bin
+
+      # The client keeps version "unspecified" (as in client.yml): a set version would make it
+      # look for TA Forever's client updates. The .app gets a date-based bundle version instead.
+      - name: Build client
+        working-directory: client
+        run: |
+          chmod +x gradlew
+          # TAF's other native downloads are skipped, as in client.yml (there is no faf-uid for macOS).
+          ./gradlew --no-daemon -PjavafxPlatform=mac-aarch64 downloadIceAdapter
+          ./gradlew --no-daemon -PjavafxPlatform=mac-aarch64 -x test -x downloadNativeDependencies installDist
+
+      # Optional Developer ID signing and notarization; see packaging/macos/README.md for the secrets.
+      # Without MACOS_CERT_P12 the app is signed ad hoc.
+      - name: Import Developer ID certificate
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          if [ -z "$MACOS_CERT_P12" ]; then
+            echo "No MACOS_CERT_P12 secret: the app will be signed ad hoc."
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password=$(uuidgen)
+          echo "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/cert.p12"
+          identity=$(security find-identity -v -p codesigning "$keychain" | sed -n 's/.*"\(Developer ID Application:[^"]*\)".*/\1/p' | head -1)
+          if [ -z "$identity" ]; then echo "::error::No Developer ID Application identity in MACOS_CERT_P12"; exit 1; fi
+          echo "MACOS_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
+          echo "MACOS_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+
+      - name: Package AoE Forever.app
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: packaging/macos/build-app.sh launcher-bin dist
+
+      - name: Remove signing keychain
+        if: always() && env.MACOS_KEYCHAIN != ''
+        run: security delete-keychain "$MACOS_KEYCHAIN" || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aoe-forever-mac-aarch64
+          path: dist/AoE-Forever-mac-aarch64.zip
+          if-no-files-found: error
+
+  windows-app:
+    needs: windows-x86
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "20.0.2+9"
+          cache: gradle
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: aoe-launcher-win-x86
+          path: launcher-bin
+
+      - name: Build client
+        working-directory: client
+        shell: bash
+        run: |
+          ./gradlew --no-daemon -PjavafxPlatform=win downloadIceAdapter
+          ./gradlew --no-daemon -PjavafxPlatform=win -x test -x downloadNativeDependencies installDist
+
+      - name: Package AoE Forever (Windows)
+        shell: pwsh
+        run: packaging/windows/build-app.ps1 launcher-bin dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aoe-forever-win-x64
+          path: dist/AoE-Forever-win-x64.zip
+          if-no-files-found: error
+
+  release:
+    needs: [windows-x86, mac-app, windows-app]
+    # Manual runs (Actions > Launcher and Mac app > Run workflow) also refresh nightly, from any branch.
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')))
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: aoe-launcher-win-x86
+          path: launcher-win-x86
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: aoe-forever-mac-aarch64
+          path: dist
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: aoe-forever-win-x64
+          path: dist
+
+      - name: Zip the Windows launcher
+        run: (cd launcher-win-x86 && zip -qr ../dist/AoE-Forever-launcher-win-x86.zip .)
+
+      - name: Publish release
+        run: |
+          set -e
+          files="dist/AoE-Forever-win-x64.zip dist/AoE-Forever-launcher-win-x86.zip dist/AoE-Forever-mac-aarch64.zip"
+          if [ "${GITHUB_REF_TYPE}" = tag ]; then
+            gh release create "${GITHUB_REF_NAME}" $files --verify-tag --generate-notes --title "AoE Forever ${GITHUB_REF_NAME}"
+          else
+            # Rolling pre-release: move the nightly tag to this commit and replace the files.
+            gh api -X PATCH "repos/${GH_REPO}/git/refs/tags/nightly" -f sha="${GITHUB_SHA}" -F force=true \
+              || gh api -X POST "repos/${GH_REPO}/git/refs" -f ref=refs/tags/nightly -f sha="${GITHUB_SHA}"
+            gh release view nightly >/dev/null 2>&1 \
+              || gh release create nightly --prerelease --title "Nightly build" \
+                   --notes "Latest build. Windows: unzip AoE-Forever-win-x64.zip and run AoE Forever.exe. Mac: unzip, then right-click AoE Forever.app and choose Open the first time (the app is not notarized)."
+            gh release upload nightly $files --clobber
+          fi

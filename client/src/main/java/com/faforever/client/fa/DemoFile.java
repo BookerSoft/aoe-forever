@@ -35,6 +35,7 @@ public class DemoFile {
     ProcessBuilder processBuilder = new ProcessBuilder();
     processBuilder.directory(nativeDir.toFile());
     processBuilder.command(command);
+    WineSupport.configure(processBuilder);
     log.info("{}", LogRedactUtil.redactCommand(processBuilder.command()));
 
     Process process = processBuilder.start();
