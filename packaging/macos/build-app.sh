@@ -22,6 +22,16 @@ trap 'rm -rf "$work"' EXIT
 input=$client/build/install/downlords-faf-client
 main_jar=$(cd "$input" && ls downlords-faf-client-*-plain.jar | head -1)
 [ -n "$main_jar" ] || { echo "client not built: $input has no main jar" >&2; exit 1; }
+
+# discord-rpc bundles an old JNA (com.sun.jna, 2018) whose only macOS library is i386/x86_64. jpackage puts
+# the jars on the class path in name order, so it shadows jna-5.10.0 and every JNA call fails on Apple
+# Silicon. Package a copy of the client with those classes taken out of discord-rpc.
+cp -R "$input" "$work/input"
+input=$work/input
+for jar in "$input"/discord-rpc-*.jar; do
+  [ -f "$jar" ] || continue
+  zip -q -d "$jar" 'com/sun/jna/*' || [ $? -eq 12 ]  # 12: nothing matched, already clean
+done
 for exe in gpgnet4ta.exe talauncher.exe replayer.exe; do
   [ -f "$launcher_dir/$exe" ] || { echo "launcher build is missing $exe" >&2; exit 1; }
 done
