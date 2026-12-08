@@ -88,10 +88,58 @@ for f in "Contents/Info.plist" "Contents/MacOS/$app_name" "Contents/runtime/Cont
 done
 echo "App bundle contents:"; (cd "$work/out" && find "$app_name.app" -maxdepth 3 | sort)
 
-# Adding files broke jpackage's signature; sign again ad hoc (Apple Silicon refuses unsigned code).
-codesign --force --deep --sign - "$app"
-codesign --verify --deep --strict "$app"
+zip_path=$out_dir/AoE-Forever-mac-aarch64.zip
 
-rm -f "$out_dir/AoE-Forever-mac-aarch64.zip"
-ditto -c -k --keepParent "$app" "$out_dir/AoE-Forever-mac-aarch64.zip"
-echo "Built $out_dir/AoE-Forever-mac-aarch64.zip (version $app_version)"
+if [ -z "${MACOS_SIGN_IDENTITY:-}" ]; then
+  # No Developer ID: sign ad hoc. Adding files broke jpackage's signature, and Apple Silicon
+  # refuses unsigned code. Gatekeeper still asks the first time (right-click > Open).
+  codesign --force --deep --sign - "$app"
+  codesign --verify --deep --strict "$app"
+  signed_with="ad hoc"
+else
+  # Developer ID: sign every Mach-O file with the hardened runtime, inside out, then the bundle.
+  entitlements=$repo/packaging/macos/entitlements.plist
+  sign() { codesign --force --timestamp --options runtime --entitlements "$entitlements" --sign "$MACOS_SIGN_IDENTITY" "$@"; }
+
+  # Notarization also checks native libraries inside jars (JavaFX, JNA, ...): sign those and put them back.
+  find "$app/Contents/app" -name '*.jar' -print0 | while IFS= read -r -d '' jar; do
+    natives=$(zipinfo -1 "$jar" 2>/dev/null | grep -E '\.(dylib|jnilib)$' || true)
+    [ -n "$natives" ] || continue
+    jar_work=$(mktemp -d)
+    (cd "$jar_work" && echo "$natives" | while IFS= read -r entry; do unzip -q -o "$jar" "$entry"; done)
+    echo "$natives" | while IFS= read -r entry; do sign "$jar_work/$entry"; done
+    (cd "$jar_work" && echo "$natives" | zip -q "$jar" -@)
+    rm -rf "$jar_work"
+  done
+
+  find "$app/Contents" -type f ! -path "$app/Contents/MacOS/*" -print0 | while IFS= read -r -d '' f; do
+    if file -b "$f" | grep -q 'Mach-O'; then sign "$f"; fi
+  done
+  sign "$app/Contents/runtime"
+  sign "$app/Contents/MacOS/$app_name"
+  sign "$app"
+  codesign --verify --deep --strict --verbose=2 "$app"
+  signed_with="$MACOS_SIGN_IDENTITY"
+
+  if [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_APP_PASSWORD:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ]; then
+    ditto -c -k --keepParent "$app" "$work/notarize.zip"
+    xcrun notarytool submit "$work/notarize.zip" --apple-id "$APPLE_ID" --password "$APPLE_APP_PASSWORD" \
+      --team-id "$APPLE_TEAM_ID" --wait --timeout 30m --output-format json | tee "$work/notary.json"
+    if ! grep -q '"status" *: *"Accepted"' "$work/notary.json"; then
+      id=$(sed -n 's/.*"id" *: *"\([^"]*\)".*/\1/p' "$work/notary.json" | head -1)
+      [ -n "$id" ] && xcrun notarytool log "$id" --apple-id "$APPLE_ID" --password "$APPLE_APP_PASSWORD" --team-id "$APPLE_TEAM_ID" || true
+      echo "notarization failed" >&2
+      exit 1
+    fi
+    xcrun stapler staple "$app"
+    xcrun stapler validate "$app"
+    spctl --assess --type execute --verbose=2 "$app"
+    signed_with="$signed_with, notarized"
+  else
+    echo "warning: APPLE_ID / APPLE_APP_PASSWORD / APPLE_TEAM_ID not set; signed but not notarized" >&2
+  fi
+fi
+
+rm -f "$zip_path"
+ditto -c -k --keepParent "$app" "$zip_path"
+echo "Built $zip_path (version $app_version, signed: $signed_with)"

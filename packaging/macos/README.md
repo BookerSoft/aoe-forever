@@ -8,8 +8,26 @@ every change; pushes to `main` put it on the **nightly** pre-release as `AoE-For
 ## Installing
 
 1. Unzip `AoE-Forever-mac-aarch64.zip` and move **AoE Forever.app** to Applications.
-2. The app is not notarized: the first time, right-click it and choose **Open**
-   (or run `xattr -dr com.apple.quarantine "/Applications/AoE Forever.app"`).
+2. Builds without a Developer ID are signed ad hoc: the first time, right-click the app and choose **Open**
+   (or run `xattr -dr com.apple.quarantine "/Applications/AoE Forever.app"`). Notarized builds open normally.
+
+## Signing and notarization
+
+Every build is signed. Without the secrets below it is signed ad hoc, which Apple Silicon needs to run it at
+all. To ship a build that opens without a Gatekeeper warning, add these repository secrets
+(Settings > Secrets and variables > Actions). This needs a paid Apple Developer Program membership.
+
+| Secret | What it is |
+| --- | --- |
+| `MACOS_CERT_P12` | A **Developer ID Application** certificate with its private key, exported from Keychain Access as .p12, then base64: `base64 -i cert.p12 \| pbcopy` |
+| `MACOS_CERT_PASSWORD` | The password you gave the .p12 when exporting it |
+| `APPLE_ID` | The Apple ID email of the developer account |
+| `APPLE_APP_PASSWORD` | An app-specific password for that Apple ID (appleid.apple.com > Sign-In and Security > App-Specific Passwords) |
+| `APPLE_TEAM_ID` | The 10-character Team ID (developer.apple.com > Membership details) |
+
+With only the first two, the app is signed with the Developer ID and the hardened runtime but not notarized.
+With all five it is also notarized and stapled. The entitlements the Java runtime needs are in
+`entitlements.plist`.
 
 ## Wine
 
