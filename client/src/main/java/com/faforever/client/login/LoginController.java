@@ -205,6 +205,16 @@ public class LoginController implements Controller<Pane> {
       loginAllowed = true;
     }
 
+    // Without a remote server list (remote preferences off, or the download failed) the list would be empty:
+    // offer the configured server under a name.
+    if (environmentComboBox.getItems().isEmpty()) {
+      Endpoints configured = toEndpoints(i18n.get("login.configuredServer", clientProperties.getServer().getHost()),
+          clientProperties.getServer().getHost(), clientProperties.getServer().getPort(),
+          clientProperties.getIrc().getHost(), clientProperties.getReplay().getRemoteHost());
+      environmentComboBox.getItems().add(configured);
+      environmentComboBox.getSelectionModel().select(configured);
+    }
+
     // Apply CLIENT_BINARY hotfixes (e.g. broken gpgnet4ta) before login completes so any game
     // launched in this session uses the override binary. Run async so the UI is not blocked
     // while we hash/download; gate initializeFuture on completion so display() waits.
@@ -257,23 +267,28 @@ public class LoginController implements Controller<Pane> {
 
   @VisibleForTesting
   Endpoints toEndpoints(DetectedServer server) {
-    Endpoints endpoints = new Endpoints();
-    endpoints.setName(server.onThisComputer()
+    String name = server.onThisComputer()
         ? i18n.get("login.localServer.thisComputer")
-        : i18n.get("login.localServer.lan", server.name(), server.host()));
+        : i18n.get("login.localServer.lan", server.name(), server.host());
+    return toEndpoints(name, server.host(), server.port(), server.host(), server.host());
+  }
+
+  private Endpoints toEndpoints(String name, String lobbyHost, int lobbyPort, String ircHost, String replayHost) {
+    Endpoints endpoints = new Endpoints();
+    endpoints.setName(name);
 
     ClientConfiguration.SocketEndpoint lobby = new ClientConfiguration.SocketEndpoint();
-    lobby.setHost(server.host());
-    lobby.setPort(server.port());
+    lobby.setHost(lobbyHost);
+    lobby.setPort(lobbyPort);
     endpoints.setLobby(lobby);
 
     ClientConfiguration.SocketEndpoint irc = new ClientConfiguration.SocketEndpoint();
-    irc.setHost(server.host());
+    irc.setHost(ircHost);
     irc.setPort(clientProperties.getIrc().getPort());
     endpoints.setIrc(irc);
 
     ClientConfiguration.SocketEndpoint liveReplay = new ClientConfiguration.SocketEndpoint();
-    liveReplay.setHost(server.host());
+    liveReplay.setHost(replayHost);
     liveReplay.setPort(clientProperties.getReplay().getRemotePort());
     endpoints.setLiveReplay(liveReplay);
 
