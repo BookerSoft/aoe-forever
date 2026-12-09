@@ -301,11 +301,11 @@ public class FafService {
 
   @Async
   public CompletableFuture<List<FeaturedMod>> getFeaturedMods() {
-    // AoE Forever runs no API server (the configured one is TA Forever's), so its two games are built in.
+    // AoE Forever runs no API server (the configured one is TA Forever's), so its games are built in.
     // They match the server's game_featuredMods rows (db/aoe-bootstrap.sql).
     List<com.faforever.client.mod.FeaturedMod> mods = new java.util.ArrayList<>();
     int order = 0;
-    for (KnownFeaturedMod known : List.of(KnownFeaturedMod.ROR, KnownFeaturedMod.AOE)) {
+    for (KnownFeaturedMod known : KnownFeaturedMod.ageOfEmpiresGames()) {
       com.faforever.client.api.dto.FeaturedMod dto = new com.faforever.client.api.dto.FeaturedMod();
       dto.setId(String.valueOf(++order));
       dto.setTechnicalName(known.getTechnicalName());
