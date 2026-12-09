@@ -1,11 +1,11 @@
 faf-client:
   # AoE Forever lobby: public port 61009 (the server's TCP 8001). IRC and live replay use the same host.
   server:
-    host: aoelby.lclx.io
+    host: aoelby.loclx.io
     port: 61009
 
   irc:
-    host: aoelby.lclx.io
+    host: aoelby.loclx.io
 
   vault:
     base-url: https://content.taforever.com
@@ -15,7 +15,7 @@ faf-client:
     feed-url: https://direct.taforever.com/news/feed
 
   replay:
-    remote-host: aoelby.lclx.io
+    remote-host: aoelby.loclx.io
     compiler-tls: true
 
   website:
