@@ -168,8 +168,18 @@ public class FeaturedModInstallController implements Controller<Node> {
         : i18n.get("installFeaturedMod.installPathTextField", fm.getDisplayName()),
         useExistingCheckBox.selectedProperty()));
 
-    FeaturedModInstallSpecs specs = new Gson().fromJson(fm.getInstallPackage(), FeaturedModInstallSpecs.class);
-    installPackageUrlTextField.setText(specs.getUrl());
+    FeaturedModInstallSpecs specs = fm.getInstallPackage() == null ? null
+        : new Gson().fromJson(fm.getInstallPackage(), FeaturedModInstallSpecs.class);
+    installPackageUrlTextField.setText(specs == null ? null : specs.getUrl());
+
+    if (isAgeOfEmpires()) {
+      // AoE / RoR: there is nothing to download, only the folder of an existing installation to pick
+      // (or "Install from CD/DVD..." where that is available).
+      useExistingCheckBox.setSelected(true);
+      useExistingCheckBox.setDisable(true);
+      newInstallParamsGridPane.setVisible(false);
+      newInstallParamsGridPane.setManaged(false);
+    }
 
     TotalAnnihilationPrefs taPrefs = preferencesService.getTotalAnnihilation(fm.getTechnicalName());
     configureAutoUpdateOption(taPrefs);
@@ -252,8 +262,28 @@ public class FeaturedModInstallController implements Controller<Node> {
     installedPathFuture = future;
   }
 
+  private boolean isAgeOfEmpires() {
+    KnownFeaturedMod known = featuredMod == null ? null : KnownFeaturedMod.fromString(featuredMod.getTechnicalName());
+    return known != null && known.isAgeOfEmpires();
+  }
+
+  /** The game's executable in {@code folder}, matched case-insensitively (CD installs are upper case, Wine's vary). */
+  private Path gameExecutable(Path folder) {
+    KnownFeaturedMod known = featuredMod == null ? null : KnownFeaturedMod.fromString(featuredMod.getTechnicalName());
+    String exeName = known == null ? "TotalA.exe" : known.getExecutableFileName();
+    File[] files = folder.toFile().listFiles();
+    if (files != null) {
+      for (File file : files) {
+        if (file.isFile() && file.getName().equalsIgnoreCase(exeName)) {
+          return file.toPath();
+        }
+      }
+    }
+    return folder.resolve(exeName);
+  }
+
   public void show(Window owner) {
-    boolean alreadyInstalled = Path.of(installPathTextField.getText()).resolve("TotalA.exe").toFile().exists()
+    boolean alreadyInstalled = Files.exists(gameExecutable(Path.of(installPathTextField.getText())))
         || (oaRadioButton.isSelected() && Files.isDirectory(Path.of(installPathTextField.getText()))
         && Files.exists(Path.of(installPathTextField.getText()).resolve("oamod.yaml")));
     boolean validOriginalTaPath = Path.of(originalTaPathTextField.getText()).resolve("TotalA.exe").toFile().exists();
@@ -312,7 +342,7 @@ public class FeaturedModInstallController implements Controller<Node> {
   public void onConfirmButton(ActionEvent actionEvent) {
     boolean openAnnihilation = engineBox.isVisible() && oaRadioButton.isSelected();
     Path installFolder = Path.of(installPathTextField.getText());
-    Path installExe = installFolder.resolve("TotalA.exe");
+    Path installExe = gameExecutable(installFolder);
     if (openAnnihilation && oaExistingRadioButton.isSelected() && !isExistingOaAllowed()) {
       notificationService.addImmediateWarnNotification("installFeaturedMod.oa.exeNotAllowed",
           oaExecutableTextField.getText());
@@ -324,7 +354,8 @@ public class FeaturedModInstallController implements Controller<Node> {
     else if (useExistingCheckBox.isSelected() && !openAnnihilation && !validateTotalAExe(installExe)) {
       notificationService.addImmediateWarnNotification("gameChosen.noValidExe", installFolder);
     }
-    else if (useExistingCheckBox.isSelected() && !openAnnihilation && !validateRequiredForExistingInstallation(installFolder)) {
+    else if (useExistingCheckBox.isSelected() && !openAnnihilation && !isAgeOfEmpires()
+        && !validateRequiredForExistingInstallation(installFolder)) {
       notificationService.addImmediateWarnNotification("gameChosen.missingDlls", installFolder, featuredMod.getDisplayName());
     }
     else if (useExistingCheckBox.isSelected()) {
