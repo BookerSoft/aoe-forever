@@ -66,6 +66,9 @@ services:
     ports:
       - "8001:8001"
       - "8002:8002"
+      # LAN discovery. Broadcasts do not cross Docker's port mapping; for LAN discovery run the server
+      # natively or with network_mode: host. Clients on the same machine find it on localhost anyway.
+      - "8003:8003/udp"
       - "127.0.0.1:4000:4000"
     depends_on:
       db-migrations:

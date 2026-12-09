@@ -22,7 +22,8 @@ What happens:
   `/etc/aoe-forever/server.yml`.
   - It also keeps test logins **Host** and **Guest** (password `ananab`). To leave them out, put
     `AOEF_SEED_TEST_USERS=0` in `/etc/aoe-forever/firstboot.env` before the first start (in a template, before cloning).
-- `aoe-forever-server` runs the lobby: TCP **8001** (Java client) and **8002** (JSON). Control port 4000 is localhost only.
+- `aoe-forever-server` runs the lobby: TCP **8001** (Java client) and **8002** (JSON), and answers LAN discovery
+  broadcasts on UDP **8003**, so clients on the same network find it without typing its address. Control port 4000 is localhost only.
 
 Day to day:
 ```sh

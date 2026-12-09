@@ -8,6 +8,7 @@ import com.faforever.client.fx.Controller;
 import com.faforever.client.fx.JavaFxUtil;
 import com.faforever.client.fx.PlatformService;
 import com.faforever.client.i18n.I18n;
+import com.faforever.client.login.LocalServerDetector.DetectedServer;
 import com.faforever.client.preferences.LoginPrefs;
 import com.faforever.client.preferences.PreferencesService;
 import com.faforever.client.update.ClientConfiguration;
@@ -86,6 +87,7 @@ public class LoginController implements Controller<Pane> {
   CompletableFuture<UpdateInfo> updateInfoFuture;
 
   private final HotfixService hotfixService;
+  private final LocalServerDetector localServerDetector;
 
   public LoginController(
       UserService userService,
@@ -93,7 +95,8 @@ public class LoginController implements Controller<Pane> {
       PlatformService platformService,
       ClientProperties clientProperties,
       I18n i18n, ClientUpdateService clientUpdateService,
-      HotfixService hotfixService) {
+      HotfixService hotfixService,
+      LocalServerDetector localServerDetector) {
     this.userService = userService;
     this.preferencesService = preferencesService;
     this.platformService = platformService;
@@ -101,6 +104,7 @@ public class LoginController implements Controller<Pane> {
     this.i18n = i18n;
     this.clientUpdateService = clientUpdateService;
     this.hotfixService = hotfixService;
+    this.localServerDetector = localServerDetector;
   }
 
   public void initialize() {
@@ -166,6 +170,13 @@ public class LoginController implements Controller<Pane> {
       apiBaseUrlField.setText(endpoints.getApi().getUrl());
       galacticWarUrlField.setText(endpoints.getGalacticWar().getUrl());
 
+      // Auto-login does not go through onLoginButtonClicked, so apply the selection here too.
+      clientProperties.getServer().setHost(endpoints.getLobby().getHost());
+      clientProperties.getServer().setPort(endpoints.getLobby().getPort());
+      clientProperties.getReplay().setRemoteHost(endpoints.getLiveReplay().getHost());
+      clientProperties.getReplay().setRemotePort(endpoints.getLiveReplay().getPort());
+      clientProperties.getIrc().setHost(endpoints.getIrc().getHost());
+      clientProperties.getIrc().setPort(endpoints.getIrc().getPort());
       clientProperties.getApi().setBaseUrl(endpoints.getApi().getUrl());
       clientProperties.getGalacticWar().setUrl(endpoints.getGalacticWar().getUrl());
     });
@@ -197,6 +208,20 @@ public class LoginController implements Controller<Pane> {
     // Apply CLIENT_BINARY hotfixes (e.g. broken gpgnet4ta) before login completes so any game
     // launched in this session uses the override binary. Run async so the UI is not blocked
     // while we hash/download; gate initializeFuture on completion so display() waits.
+    // A lobby server on this computer or the LAN, if any, goes first in the server list and is selected.
+    // Login (and auto-login) waits for this, which takes at most about 1.5 s.
+    CompletableFuture<Void> detectionFuture = localServerDetector.detect()
+        .thenCompose(detected -> detected.map(this::offerDetectedServer)
+            .orElseGet(() -> CompletableFuture.completedFuture(null)))
+        .exceptionally(throwable -> {
+          log.warn("Local server detection failed", throwable);
+          return null;
+        });
+
+    CompletableFuture<Void> hotfixFuture = new CompletableFuture<>();
+    CompletableFuture.allOf(hotfixFuture, detectionFuture)
+        .whenComplete((ok, throwable) -> initializeFuture.complete(null));
+
     CompletableFuture
         .supplyAsync(hotfixService::applyClientBinaryHotfixes)
         .whenComplete((ok, throwable) -> {
@@ -211,8 +236,55 @@ public class LoginController implements Controller<Pane> {
               loginFormPane.setDisable(true);
             });
           }
-          initializeFuture.complete(null);
+          hotfixFuture.complete(null);
         });
+  }
+
+  private CompletableFuture<Void> offerDetectedServer(DetectedServer server) {
+    Endpoints endpoints = toEndpoints(server);
+    CompletableFuture<Void> applied = new CompletableFuture<>();
+    JavaFxUtil.runLater(() -> {
+      try {
+        environmentComboBox.getItems().add(0, endpoints);
+        environmentComboBox.getSelectionModel().select(endpoints);
+        log.info("Selected detected lobby server: {}", endpoints.getName());
+      } finally {
+        applied.complete(null);
+      }
+    });
+    return applied;
+  }
+
+  @VisibleForTesting
+  Endpoints toEndpoints(DetectedServer server) {
+    Endpoints endpoints = new Endpoints();
+    endpoints.setName(server.onThisComputer()
+        ? i18n.get("login.localServer.thisComputer")
+        : i18n.get("login.localServer.lan", server.name(), server.host()));
+
+    ClientConfiguration.SocketEndpoint lobby = new ClientConfiguration.SocketEndpoint();
+    lobby.setHost(server.host());
+    lobby.setPort(server.port());
+    endpoints.setLobby(lobby);
+
+    ClientConfiguration.SocketEndpoint irc = new ClientConfiguration.SocketEndpoint();
+    irc.setHost(server.host());
+    irc.setPort(clientProperties.getIrc().getPort());
+    endpoints.setIrc(irc);
+
+    ClientConfiguration.SocketEndpoint liveReplay = new ClientConfiguration.SocketEndpoint();
+    liveReplay.setHost(server.host());
+    liveReplay.setPort(clientProperties.getReplay().getRemotePort());
+    endpoints.setLiveReplay(liveReplay);
+
+    ClientConfiguration.UrlEndpoint api = new ClientConfiguration.UrlEndpoint();
+    api.setUrl(clientProperties.getApi().getBaseUrl());
+    endpoints.setApi(api);
+
+    ClientConfiguration.UrlEndpoint galacticWar = new ClientConfiguration.UrlEndpoint();
+    galacticWar.setUrl(clientProperties.getGalacticWar().getUrl());
+    endpoints.setGalacticWar(galacticWar);
+    return endpoints;
   }
 
   private void showClientOutdatedPane(String minimumVersion) {

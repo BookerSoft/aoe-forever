@@ -19,6 +19,7 @@ from docopt import docopt
 import server
 from server.api.api_accessor import ApiAccessor
 from server.config import config
+from server.lan_discovery import run_lan_discovery
 from server.game_service import GameService
 from server.ice_servers.nts import TwilioNTS
 from server.player_service import PlayerService
@@ -93,6 +94,12 @@ async def main():
     await instance.listen(("", 8001))
     await instance.listen(("", 8002), SimpleJsonProtocol)
 
+    try:
+        lan_discovery = await run_lan_discovery(lobby_port=8001, json_port=8002)
+    except OSError:
+        logger.exception("LAN discovery could not start; clients must enter this server's address")
+        lan_discovery = None
+
     server.metrics.info.info({
         "version": os.environ.get("VERSION") or "dev",
         "python_version": ".".join(map(str, sys.version_info[:3])),
@@ -105,6 +112,8 @@ async def main():
     # Cleanup
     await instance.shutdown()
     await ctrl_server.shutdown()
+    if lan_discovery:
+        lan_discovery.close()
 
     # Close DB connections
     await database.close()
