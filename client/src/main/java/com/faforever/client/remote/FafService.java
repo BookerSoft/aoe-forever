@@ -22,6 +22,7 @@ import com.faforever.client.coop.CoopMission;
 import com.faforever.client.domain.RatingHistoryDataPoint;
 import com.faforever.client.fa.relay.GpgGameMessage;
 import com.faforever.client.game.NewGameInfo;
+import com.faforever.client.game.KnownFeaturedMod;
 import com.faforever.client.i18n.I18n;
 import com.faforever.client.leaderboard.Leaderboard;
 import com.faforever.client.leaderboard.LeaderboardEntry;
@@ -300,11 +301,19 @@ public class FafService {
 
   @Async
   public CompletableFuture<List<FeaturedMod>> getFeaturedMods() {
-    List<com.faforever.client.api.dto.FeaturedMod> dtos = fafApiAccessor.getFeaturedMods();
-    List<com.faforever.client.mod.FeaturedMod> mods = dtos.stream()
-        .sorted(Comparator.comparingInt(com.faforever.client.api.dto.FeaturedMod::getOrder))
-        .map(dto -> FeaturedMod.fromDto(dto, i18n))
-        .collect(Collectors.toList());
+    // AoE Forever runs no API server (the configured one is TA Forever's), so its two games are built in.
+    // They match the server's game_featuredMods rows (db/aoe-bootstrap.sql).
+    List<com.faforever.client.mod.FeaturedMod> mods = new java.util.ArrayList<>();
+    int order = 0;
+    for (KnownFeaturedMod known : List.of(KnownFeaturedMod.ROR, KnownFeaturedMod.AOE)) {
+      com.faforever.client.api.dto.FeaturedMod dto = new com.faforever.client.api.dto.FeaturedMod();
+      dto.setId(String.valueOf(++order));
+      dto.setTechnicalName(known.getTechnicalName());
+      dto.setDisplayName(i18n.get("featuredMod.displayName." + known.getTechnicalName()));
+      dto.setVisible(true);
+      dto.setOrder(order);
+      mods.add(FeaturedMod.fromDto(dto, i18n));
+    }
     return CompletableFuture.completedFuture(mods);
   }
 

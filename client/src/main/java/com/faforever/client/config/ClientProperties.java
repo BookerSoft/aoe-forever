@@ -12,7 +12,7 @@ import java.util.Map;
 @ConfigurationProperties(prefix = "faf-client", ignoreUnknownFields = false)
 public class ClientProperties {
 
-  private String mainWindowTitle = "Downlord's TAF Client";
+  private String mainWindowTitle = "AoE Forever";
   private News news = new News();
   private ForgedAlliance forgedAlliance = new ForgedAlliance();
   private Irc irc = new Irc();
