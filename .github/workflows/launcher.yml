@@ -120,7 +120,10 @@ jobs:
           version=$(sed -n 's/^CX_VERSION=//p' tools/macos/build-cx-wine.sh)
           mkdir -p wine-dl
           if gh release download "aoe-wine-cx-$version" -R "$GITHUB_REPOSITORY" -D wine-dl -p "aoe-wine-cx-$version.tar.xz*"; then
-            (cd wine-dl && shasum -a 256 -c "aoe-wine-cx-$version.tar.xz.sha256")
+            # The .sha256 file names the file by its path on the build machine: compare the hash only
+            expected=$(awk '{print $1}' "wine-dl/aoe-wine-cx-$version.tar.xz.sha256")
+            actual=$(shasum -a 256 "wine-dl/aoe-wine-cx-$version.tar.xz" | awk '{print $1}')
+            [ "$expected" = "$actual" ] || { echo "::error::aoe-wine-cx-$version.tar.xz checksum mismatch"; exit 1; }
             echo "AOEF_WINE_TARBALL=$PWD/wine-dl/aoe-wine-cx-$version.tar.xz" >> "$GITHUB_ENV"
           else
             echo "::warning::No aoe-wine-cx-$version release yet (run the AoE Wine CX workflow); the app is built without its own wine."
