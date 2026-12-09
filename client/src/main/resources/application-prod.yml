@@ -1,9 +1,10 @@
 faf-client:
+  # AoE Forever lobby (lobby TCP 8001). IRC and live replay point at the same host.
   server:
-    host: lobby.taforever.com
+    host: aoelby.lclx.io
 
   irc:
-    host: irc.taforever.com
+    host: aoelby.lclx.io
 
   vault:
     base-url: https://content.taforever.com
@@ -13,7 +14,7 @@ faf-client:
     feed-url: https://direct.taforever.com/news/feed
 
   replay:
-    remote-host: lobby.taforever.com
+    remote-host: aoelby.lclx.io
     compiler-tls: true
 
   website:
@@ -33,4 +34,6 @@ faf-client:
   forged-alliance:
     exe-url: https://content.taforever.com/faf/updaterNew/updates_faf_files/ForgedAlliance.exe
 
-  use-remote-preferences: true
+  # Off: the remote config is TA Forever's (content.taforever.com/dfc-config.json). Its server list would be
+  # selected over the hosts above, and its version check and hotfixes are for TAF.
+  use-remote-preferences: false
