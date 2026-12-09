@@ -184,6 +184,11 @@ class BuilderImpl implements StageCreator {
           WindowsCustomStage.configure(controller, features);
         });
       }
+    } else if (Platform.isMac()) {
+      // macOS: keep the native window (title bar, traffic lights, Dock and Mission Control). A TRANSPARENT stage
+      // that is minimized cannot be brought back from the Dock, so the window seemed to vanish for good.
+      controller.controlBox.setVisible(false);
+      controller.controlBox.setManaged(false);
     } else {
       stage.getScene().setFill(Color.TRANSPARENT);
       stage.initStyle(StageStyle.TRANSPARENT);
@@ -192,7 +197,7 @@ class BuilderImpl implements StageCreator {
 
     if (applyStyleSheet) {
       stage.getScene().getStylesheets().add(FxStage.BASE_CSS.toExternalForm());
-      if (!useWindowsNative) {
+      if (!useWindowsNative && !Platform.isMac()) {
         stage.getScene().getStylesheets().add(FxStage.UNDECORATED_CSS.toExternalForm());
       }
     }
