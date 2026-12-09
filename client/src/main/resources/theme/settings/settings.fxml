@@ -796,6 +796,21 @@
                                             </TableView>
                                         </children>
                                     </GridPane>
+                                    <GridPane fx:id="wineSettingsContainer" hgap="10.0" styleClass="setting-container">
+                                        <columnConstraints>
+                                            <ColumnConstraints hgrow="ALWAYS" minWidth="10.0"/>
+                                            <ColumnConstraints halignment="RIGHT" minWidth="10.0"/>
+                                        </columnConstraints>
+                                        <rowConstraints>
+                                            <RowConstraints minHeight="10.0" valignment="TOP" vgrow="SOMETIMES"/>
+                                            <RowConstraints minHeight="10.0" vgrow="SOMETIMES"/>
+                                        </rowConstraints>
+                                        <children>
+                                            <Label styleClass="setting-title" text="%settings.wine"/>
+                                            <Label styleClass="setting-description" text="%settings.wine.description" wrapText="true" GridPane.hgrow="ALWAYS" GridPane.rowIndex="1"/>
+                                            <Button mnemonicParsing="false" onAction="#onWineSettings" text="%settings.wine.button" GridPane.columnIndex="1" GridPane.rowIndex="1"/>
+                                        </children>
+                                    </GridPane>
                                <GridPane styleClass="setting-container" visible="true">
                                    <columnConstraints>
                                        <ColumnConstraints hgrow="ALWAYS" minWidth="10.0" />

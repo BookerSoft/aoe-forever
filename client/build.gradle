@@ -223,6 +223,7 @@ compileTestJava {
   include '**/chat/ChatControllerTest.java'
   // Open Annihilation engine support: policy, command lines, installer, launch-server protocol.
   include '**/fa/oa/**'
+  include '**/fa/WineGameSettingsTest.java'
   // Library mods (OA Library games): discovery over temp folders and canned --list-content output, .oalaunch writer, commands.
   include '**/library/**'
   // Which games the custom games list shows (Library mod games have no map archive).

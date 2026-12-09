@@ -142,6 +142,8 @@ public class SettingsController implements Controller<Node> {
   public CheckBox enableAutoJoinToggle;
   public CheckBox requireUacToggle;
   public TableView<TotalAnnihilationPrefs> gameLocationTableView;
+  /** Settings > Wine settings: only where the games run under Wine (macOS, Linux). */
+  public javafx.scene.layout.GridPane wineSettingsContainer;
   public TableColumn<TotalAnnihilationPrefs, String> gameLocationModTableColumn;
   public TableColumn<TotalAnnihilationPrefs, String> gameLocationExecutableTableColumn;
   public TableColumn<TotalAnnihilationPrefs, String> gameLocationCommandLineOptionsTableColumn;
@@ -295,6 +297,10 @@ public class SettingsController implements Controller<Node> {
 
   public void initialize() {
     eventBus.register(this);
+
+    boolean wine = com.faforever.client.fa.WineSupport.needsWine();
+    wineSettingsContainer.setVisible(wine);
+    wineSettingsContainer.setManaged(wine);
 
     // Developer tools are only offered on snapshot (non-release) builds
     if (!com.faforever.client.update.Version.isSnapshotBuild()) {
@@ -741,6 +747,10 @@ public class SettingsController implements Controller<Node> {
       modTechnical = ((SimpleStringProperty)gameLocationModTableColumn.getCellObservableValue(index)).get();
     }
     eventBus.post(new GameDirectoryChooseEvent(modTechnical));
+  }
+
+  public void onWineSettings() {
+    new WineSettingsWindow(settingsRoot.getScene().getWindow()).show();
   }
 
   public void onSelectExecutionDirectory() {

@@ -31,20 +31,46 @@ With all five it is also notarized and stapled. The entitlements the Java runtim
 
 ## Wine
 
-The client needs a Wine with native DirectPlay installed in the bottle that holds the games. It picks:
+**AoE Wine CX.** The app brings its own Wine, built the same way as TA Forever's (taf-arm64): CodeWeavers'
+open-source CrossOver wine (`crossover-sources-26.3.0`, LGPL), x86_64 wow64 so it runs under Rosetta 2, with DXMT
+(Direct3D 11 on Metal), winetricks and cabextract. `tools/macos/build-cx-wine.sh` builds it; the
+**AoE Wine CX** workflow (`.github/workflows/cx-wine.yml`, Intel macOS runner, about an hour) runs it when the
+script changes and keeps the result as the pre-release `aoe-wine-cx-26.3.0`. The Mac app job downloads it from there
+and puts it in `Contents/app/natives/wine`. Without that release the app is still built, with no Wine of its own.
 
-- **Wine binary**: `AOEF_WINE`, else `wine=` in `~/.aoe-forever/wine.properties`, else Tequila's wine, Wine Stable,
-  Homebrew's `wine`, else `wine` on the PATH.
-- **Bottle**: `WINEPREFIX`, else `prefix=` in `~/.aoe-forever/wine.properties`, else the only Tequila bottle.
+To build it on a Mac instead: `brew install bison flex pkgconf mingw-w64 cabextract cmake`, then
+`tools/macos/build-cx-wine.sh ~/wine-build` (on Apple Silicon it runs configure and make under Rosetta), and package
+with `AOEF_WINE_TARBALL=~/wine-build/aoe-wine-cx-26.3.0.tar.xz packaging/macos/build-app.sh ...`.
 
-The client writes a commented `~/.aoe-forever/wine.properties` the first time it needs Wine. Example:
+**Which Wine and bottle.** The client picks:
+
+- **Wine binary**: `AOEF_WINE`, else `wine=` in `~/.aoe-forever/wine.properties`, else the bundled AoE Wine CX,
+  else Tequila's wine, Wine Stable, Homebrew's `wine`, else `wine` on the PATH.
+- **Bottle**: `WINEPREFIX`, else `prefix=` in `~/.aoe-forever/wine.properties`, else `~/.aoe-forever/wine-prefix`
+  with the bundled Wine, else the only Tequila bottle.
+
+With the bundled Wine the client creates its bottle and installs Microsoft's DirectPlay (`winetricks directplay`,
+which downloads DirectX's redistributable the first time) in the background when it starts. Install the games into
+that bottle, or point `prefix=` at the bottle that already has them. Example:
 
 ```properties
-wine=/path/to/wine/bin/wine
 prefix=/Volumes/Games/94565E90-BDA5-47BD-B155-2BB7A1BC1738
 ```
 
-`WINE_LARGE_ADDRESS_AWARE=1` is always set (the games need it at 4K).
+**Settings > Wine settings** shows the Wine and bottle in use, sets the bottle up (DirectPlay) and opens winecfg,
+and has a tab per game: Age of Empires, The Rise of Rome, Age of Empires II and The Conquerors. Per game:
+
+| Setting | How it applies |
+| --- | --- |
+| Large address aware (default on) | `WINE_LARGE_ADDRESS_AWARE=1` when that game is played (AoE needs it at 4K) |
+| Synchronization (off, esync, msync) | `WINEESYNC` / `WINEMSYNC` when that game is played |
+| Metal performance HUD | `MTL_HUD_ENABLED=1` when that game is played |
+| Windows version | Wine's per-application setting for the game's exe (`HKCU\Software\Wine\AppDefaults\<exe>`), on Save |
+| Virtual desktop and its size | the same, `...\<exe>\Explorer` `Desktop` |
+| DirectDraw renderer (OpenGL, GDI, Vulkan) | the same, `...\<exe>\Direct3D` `renderer` |
+| Full screen takes over the display | the same, `...\<exe>\Mac Driver` `CaptureDisplaysForFullscreen` |
+
+The per-game choices are kept in `~/.aoe-forever/wine-games.properties`.
 
 ## Windows
 

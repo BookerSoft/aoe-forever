@@ -29,15 +29,19 @@ import java.util.stream.Stream;
  * </pre>
  *
  * <p>The Wine binary is the first of: the AOEF_WINE environment variable, {@code wine=} in that file,
+ * the wine bundled in the app (AoE Wine CX, tools/macos/build-cx-wine.sh, in {@code <nativeDir>/wine}),
  * a wine found in Tequila, Wine Stable or Homebrew, else "wine" on the PATH.
- * The prefix is the first of: WINEPREFIX, {@code prefix=} in that file, the only Tequila bottle.
- * WINE_LARGE_ADDRESS_AWARE=1 is set unless the environment already sets it: the games need
- * more than 512 MB at 4K.</p>
+ * The prefix is the first of: WINEPREFIX, {@code prefix=} in that file, {@code ~/.aoe-forever/wine-prefix}
+ * with the bundled wine, else the only Tequila bottle.
+ * Per-game options (large address aware, sync, Metal HUD) come from {@link WineGameSettings}; without a game
+ * WINE_LARGE_ADDRESS_AWARE=1 is set unless the environment already sets it: the games need more than 512 MB at 4K.</p>
  */
 @Slf4j
 public final class WineSupport {
   private static final Path CONFIG_DIR = Paths.get(System.getProperty("user.home"), ".aoe-forever");
   private static final Path CONFIG_FILE = CONFIG_DIR.resolve("wine.properties");
+  /** The prefix the bundled wine uses when no other is configured. */
+  public static final Path BUNDLED_PREFIX = CONFIG_DIR.resolve("wine-prefix");
   private static final Path TEQUILA_CONTAINER = Paths.get(System.getProperty("user.home"),
       "Library", "Containers", "com.saifeddine.Tequila");
 
@@ -61,6 +65,7 @@ public final class WineSupport {
       wine = Optional.ofNullable(config().getProperty("wine"))
           .filter(value -> !value.isBlank())
           .map(String::trim)
+          .or(() -> bundledWineRoot().map(root -> root.resolve("bin").resolve("wine").toString()))
           .or(WineSupport::detectWine)
           .orElse("wine");
       log.info("Wine binary: {}", wine);
@@ -80,6 +85,7 @@ public final class WineSupport {
       prefix = Optional.ofNullable(config().getProperty("prefix"))
           .filter(value -> !value.isBlank())
           .map(String::trim)
+          .or(() -> usesBundledWine() ? Optional.of(BUNDLED_PREFIX.toString()) : Optional.empty())
           .or(WineSupport::detectTequilaBottle);
       log.info("Wine prefix: {}", prefix.orElse("(Wine default)"));
       cachedPrefix = prefix;
@@ -96,13 +102,77 @@ public final class WineSupport {
 
   /** Sets the Wine environment (prefix, large address aware) on a process that runs under Wine. */
   public static void configure(ProcessBuilder processBuilder) {
+    configure(processBuilder, null);
+  }
+
+  /**
+   * Sets the Wine environment on a process that runs under Wine, with the Wine settings of {@code gameTechnical}
+   * (aoe, ror, aok, aoc; see {@link WineGameSettings}) when it is one of the Age of Empires games. Everything the
+   * launcher starts (DirectPlay starts the game from talauncher) inherits it.
+   */
+  public static void configure(ProcessBuilder processBuilder, String gameTechnical) {
     if (!needsWine()) {
       return;
     }
     Map<String, String> environment = processBuilder.environment();
     winePrefix().ifPresent(prefix -> environment.put("WINEPREFIX", prefix));
-    environment.putIfAbsent("WINE_LARGE_ADDRESS_AWARE", "1");
+    if (usesBundledWine()) {
+      // The bundled wine's FreeType is in wine/lib, found by its leaf name (see build-cx-wine.sh)
+      String lib = bundledWineRoot().orElseThrow().resolve("lib").toString();
+      String fallback = environment.get("DYLD_FALLBACK_LIBRARY_PATH");
+      environment.put("DYLD_FALLBACK_LIBRARY_PATH",
+          lib + (fallback == null || fallback.isBlank() ? "" : ":" + fallback) + ":/usr/lib");
+    }
+    com.faforever.client.game.KnownFeaturedMod game =
+        gameTechnical == null ? null : com.faforever.client.game.KnownFeaturedMod.fromString(gameTechnical);
+    if (game != null && game.isAgeOfEmpires()) {
+      environment.remove("WINE_LARGE_ADDRESS_AWARE");
+      WineGameSettings.load(game).environment(com.faforever.client.os.OperatingSystem.isMacOSX())
+          .forEach(environment::put);
+    } else {
+      environment.putIfAbsent("WINE_LARGE_ADDRESS_AWARE", "1");
+    }
     environment.putIfAbsent("WINEDEBUG", "-all");
+  }
+
+  /** AoE Wine CX in the app ({@code <nativeDir>/wine}), if this build has it. */
+  public static Optional<Path> bundledWineRoot() {
+    String nativeDir = System.getProperty("nativeDir");
+    if (nativeDir == null || nativeDir.isBlank()) {
+      return Optional.empty();
+    }
+    Path root = Paths.get(nativeDir).resolve("wine");
+    return Files.isExecutable(root.resolve("bin").resolve("wine")) ? Optional.of(root) : Optional.empty();
+  }
+
+  /** True when the wine in use is the one bundled in the app. */
+  public static boolean usesBundledWine() {
+    return bundledWineRoot()
+        .map(root -> root.resolve("bin").resolve("wine").toString().equals(wineBinary()))
+        .orElse(false);
+  }
+
+  /** winetricks: the bundled one, else one on the PATH or from Homebrew. */
+  public static Optional<Path> winetricks() {
+    Optional<Path> bundled = bundledWineRoot().map(root -> root.resolve("bin").resolve("winetricks"))
+        .filter(Files::isExecutable);
+    if (bundled.isPresent()) {
+      return bundled;
+    }
+    List<Path> candidates = new ArrayList<>(List.of(Paths.get("/opt/homebrew/bin/winetricks"),
+        Paths.get("/usr/local/bin/winetricks"), Paths.get("/usr/bin/winetricks")));
+    return candidates.stream().filter(Files::isExecutable).findFirst();
+  }
+
+  /** The file holding wine= and prefix=. */
+  public static Path configFile() {
+    return CONFIG_FILE;
+  }
+
+  /** Forgets the cached wine binary and prefix, after wine.properties changed. */
+  public static void reload() {
+    cachedWine = null;
+    cachedPrefix = null;
   }
 
   private static Properties config() {
@@ -130,10 +200,12 @@ public final class WineSupport {
         "# AoE Forever: Wine settings for running the launcher and the games on macOS / Linux.",
         "# Leave a line commented out to use the automatic choice.",
         "#",
-        "# The wine binary. Default: AOEF_WINE, else Tequila's, Wine Stable's or Homebrew's wine, else wine on the PATH.",
+        "# The wine binary. Default: AOEF_WINE, else the wine bundled in AoE Forever.app, else Tequila's, Wine Stable's",
+        "# or Homebrew's wine, else wine on the PATH.",
         "#wine=/Applications/Wine Stable.app/Contents/Resources/wine/bin/wine",
         "#",
-        "# The Wine prefix (bottle) the games are installed in. Default: WINEPREFIX, else the only Tequila bottle.",
+        "# The Wine prefix (bottle) the games are installed in. Default: WINEPREFIX, else ~/.aoe-forever/wine-prefix",
+        "# with the bundled wine, else the only Tequila bottle.",
         "#prefix=/Users/me/Library/Containers/com.saifeddine.Tequila/Bottles/<bottle id>",
         ""), StandardCharsets.UTF_8);
   }

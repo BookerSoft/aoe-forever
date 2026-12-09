@@ -2,6 +2,8 @@
 # Packages "AoE Forever.app" for macOS (Apple Silicon) from:
 #   - the lobby client, built first with: see the mac-app job in .github/workflows/launcher.yml
 #   - the Windows launcher build (gpgnet4ta.exe, talauncher.exe, ... and DLLs), which the client runs under Wine
+#   - optionally AoE Wine CX (tools/macos/build-cx-wine.sh): AOEF_WINE_TARBALL=/path/aoe-wine-cx-<version>.tar.xz
+#     puts that wine in Contents/app/natives/wine, and the client uses it unless another wine is configured.
 #
 # Usage: packaging/macos/build-app.sh <launcher bin dir> <output dir>
 # Needs a JDK (jlink, jpackage) on the PATH or in JAVA_HOME, and macOS (iconutil, sips, codesign, ditto).
@@ -79,6 +81,14 @@ if [ -f "$client/build/resources/native/faf-ice-adapter.jar" ]; then
   cp "$client/build/resources/native/faf-ice-adapter.jar" "$natives/"
 else
   echo "warning: faf-ice-adapter.jar not downloaded; online games will not connect" >&2
+fi
+
+if [ -n "${AOEF_WINE_TARBALL:-}" ]; then
+  tar -xJf "$AOEF_WINE_TARBALL" -C "$natives"
+  [ -x "$natives/wine/bin/wine" ] || { echo "$AOEF_WINE_TARBALL has no wine/bin/wine" >&2; exit 1; }
+  echo "Bundled wine: $(cat "$natives/wine/VERSION" 2>/dev/null)"
+else
+  echo "warning: AOEF_WINE_TARBALL not set; the app has no wine of its own (it uses Tequila / Wine Stable / Homebrew's)" >&2
 fi
 
 # Check it is a complete, self-contained app bundle.
