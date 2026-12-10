@@ -60,9 +60,14 @@ public final class WinePrefixSetup {
    * their DOS stub; the native one does not. A 64-bit prefix keeps 32-bit DLLs in syswow64.
    */
   public static boolean hasNativeDirectPlay(Path prefix) {
+    return isNativeDll(prefix, "dplayx.dll");
+  }
+
+  /** True if the prefix's 32-bit system folder holds a non-Wine copy of {@code dllName}. */
+  static boolean isNativeDll(Path prefix, String dllName) {
     Path windows = prefix.resolve("drive_c").resolve("windows");
     Path dll = Files.isDirectory(windows.resolve("syswow64"))
-        ? windows.resolve("syswow64").resolve("dplayx.dll") : windows.resolve("system32").resolve("dplayx.dll");
+        ? windows.resolve("syswow64").resolve(dllName) : windows.resolve("system32").resolve(dllName);
     if (!Files.isRegularFile(dll)) {
       return false;
     }
@@ -88,6 +93,7 @@ public final class WinePrefixSetup {
           return false;
         }
       }
+      ensureIndeoCodec(prefix, output);
       if (hasNativeDirectPlay(prefix)) {
         output.accept("DirectPlay: Microsoft's DirectPlay is installed.");
         return true;
@@ -117,9 +123,30 @@ public final class WinePrefixSetup {
     }
   }
 
+  /**
+   * AoE II's videos (intro logos, campaign cinematics) are Indeo 5 (IV50). Its setup copies Intel's ir50_32.dll into
+   * the 32-bit system folder, but Wine only uses it once VIDC.IV50 is in the 32-bit Drivers32 key; without that, the
+   * game shows an MCI error ("cannot load driver") for each video. Wine's own ir50_32 needs a GStreamer plugin that
+   * the bundled wines lack. Does nothing when no native ir50_32.dll is installed.
+   */
+  public static void ensureIndeoCodec(Path prefix, Consumer<String> output) throws IOException, InterruptedException {
+    if (!isNativeDll(prefix, "ir50_32.dll")) {
+      return;
+    }
+    int exit = run(List.of(WineSupport.wineBinary(), "reg", "add",
+        "HKLM\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Drivers32",
+        "/v", "VIDC.IV50", "/d", "ir50_32.dll", "/f", "/reg:32"), Map.of(), line -> log.debug("[wine reg] {}", line));
+    run(List.of(WineSupport.wineBinary(), "reg", "add", "HKCU\\Software\\Wine\\DllOverrides",
+        "/v", "ir50_32", "/d", "native,builtin", "/f"), Map.of(), line -> log.debug("[wine reg] {}", line));
+    output.accept(exit == 0 ? "Indeo video codec (AoE II videos): registered." : "Registering the Indeo video codec failed (exit " + exit + ").");
+  }
+
   /** Writes a game's per-application Wine settings into the prefix with {@code wine reg}. */
   public static void applyGameSettings(KnownFeaturedMod game, WineGameSettings settings, Consumer<String> output)
       throws IOException, InterruptedException {
+    if (game == KnownFeaturedMod.AOK || game == KnownFeaturedMod.AOC) {
+      ensureIndeoCodec(prefix(), output);
+    }
     for (List<String> args : settings.registryCommands(game)) {
       List<String> command = new ArrayList<>();
       command.add(WineSupport.wineBinary());
