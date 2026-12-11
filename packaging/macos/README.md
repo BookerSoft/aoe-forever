@@ -36,7 +36,9 @@ open-source CrossOver wine (`crossover-sources-26.3.0`, LGPL), x86_64 wow64 so i
 (Direct3D 11 on Metal), winetricks and cabextract. `tools/macos/build-cx-wine.sh` builds it; the
 **AoE Wine CX** workflow (`.github/workflows/cx-wine.yml`, Intel macOS runner, about an hour) runs it when the
 script changes and keeps the result as the pre-release `aoe-wine-cx-26.3.0`. The Mac app job downloads it from there
-and puts it in `Contents/app/natives/wine`. Without that release the app is still built, with no Wine of its own.
+and puts it in `Contents/app/natives/wine`. Each app build then replaces its winetricks with winetricks' current `master` (the
+commit is noted in `wine/README.txt`; `AOEF_WINETRICKS_REF=<branch or tag>` picks another, `bundled` keeps the
+release in the Wine build). Without that release the app is still built, with no Wine of its own.
 
 To build it on a Mac instead: `brew install bison flex pkgconf mingw-w64 cabextract cmake`, then
 `tools/macos/build-cx-wine.sh ~/wine-build` (on Apple Silicon it runs configure and make under Rosetta), and package

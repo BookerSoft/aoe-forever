@@ -4,6 +4,7 @@
 #   - the Windows launcher build (gpgnet4ta.exe, talauncher.exe, ... and DLLs), which the client runs under Wine
 #   - optionally AoE Wine CX (tools/macos/build-cx-wine.sh): AOEF_WINE_TARBALL=/path/aoe-wine-cx-<version>.tar.xz
 #     puts that wine in Contents/app/natives/wine, and the client uses it unless another wine is configured.
+#     Its winetricks is replaced with winetricks' current master (AOEF_WINETRICKS_REF=<branch|tag|bundled>).
 #
 # Usage: packaging/macos/build-app.sh <launcher bin dir> <output dir>
 # Needs a JDK (jlink, jpackage) on the PATH or in JAVA_HOME, and macOS (iconutil, sips, codesign, ditto).
@@ -87,6 +88,27 @@ if [ -n "${AOEF_WINE_TARBALL:-}" ]; then
   tar -xJf "$AOEF_WINE_TARBALL" -C "$natives"
   [ -x "$natives/wine/bin/wine" ] || { echo "$AOEF_WINE_TARBALL has no wine/bin/wine" >&2; exit 1; }
   echo "Bundled wine: $(cat "$natives/wine/VERSION" 2>/dev/null)"
+
+  # The newest winetricks, from its master branch at the time of this build (AOEF_WINETRICKS_REF picks another
+  # branch or tag; AOEF_WINETRICKS_REF=bundled keeps the release built into AoE Wine CX). Microsoft's download links
+  # and checksums change, and winetricks fixes its verbs on master long before its next release. The commit used
+  # is written to wine/README.txt. If GitHub can't be reached, the bundled release stays.
+  wt_ref=${AOEF_WINETRICKS_REF:-master}
+  if [ "$wt_ref" != bundled ]; then
+    wt_repo=https://github.com/Winetricks/winetricks
+    wt_sha=$(git ls-remote "$wt_repo" "refs/heads/$wt_ref" "refs/tags/$wt_ref^{}" "refs/tags/$wt_ref" 2>/dev/null | head -1 | cut -f1)
+    if [ -n "$wt_sha" ] && curl -fsSL --retry 3 -o "$work/winetricks" "https://raw.githubusercontent.com/Winetricks/winetricks/$wt_sha/src/winetricks" \
+        && head -1 "$work/winetricks" | grep -q '^#!/bin/sh' && grep -q '^WINETRICKS_VERSION=' "$work/winetricks"; then
+      wt_version=$(sed -n 's/^WINETRICKS_VERSION=//p' "$work/winetricks" | head -1)
+      install -m 755 "$work/winetricks" "$natives/wine/bin/winetricks"
+      curl -fsSL --retry 3 -o "$natives/wine/share/wine/COPYING.winetricks" \
+        "https://raw.githubusercontent.com/Winetricks/winetricks/$wt_sha/COPYING" || true
+      echo "winetricks replaced at app build: $wt_version, $wt_repo/tree/$wt_sha ($wt_ref)" >> "$natives/wine/README.txt"
+      echo "Bundled winetricks: $wt_version ($wt_ref @ $wt_sha)"
+    else
+      echo "warning: could not fetch winetricks $wt_ref; keeping the one in AoE Wine CX" >&2
+    fi
+  fi
 else
   echo "warning: AOEF_WINE_TARBALL not set; the app has no wine of its own (it uses Tequila / Wine Stable / Homebrew's)" >&2
 fi
