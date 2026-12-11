@@ -181,6 +181,11 @@ public class ClientProperties {
 
   @Data
   public static class Api {
+    /**
+     * Off by default: the AoE Forever server has no REST API, and the configured base URL is TA Forever's.
+     * When off, the lobby login is never sent to the API and API features show no data.
+     */
+    private boolean enabled = false;
     private String baseUrl;
     private String clientId;
     private String clientSecret;
