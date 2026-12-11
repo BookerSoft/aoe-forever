@@ -6,29 +6,38 @@ import java.io.UncheckedIOException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
 import java.util.Properties;
 
 /**
  * A community patch applied after installing from disc: UPatch HD for Rise of Rome, patch 2.1.2 for Age of Empires II
- * (both The Age of Kings and The Conquerors, one run for the shared folder). Age of Empires itself gets none. Both are
- * Inno Setup installers; where they come from is in /aoe/disc/patches.properties.
+ * (both The Age of Kings and The Conquerors, one run for the shared folder), then UserPatch 1.5 for The Conquerors
+ * (it rewrites age2_x1.exe, which also replaces the disc's SafeDisc-protected one). Age of Empires itself gets none.
+ * Where they come from is in /aoe/disc/patches.properties.
  *
  * @param id       key in patches.properties
+ * @param kind     how its installer runs unattended
  * @param fileName the installer's file name
  * @param sha256   lower-case hex digest of the installer; downloads that do not match are refused
  * @param urls     tried in order; a URL may serve the installer itself or a .zip that contains it
  */
-public record GamePatch(String id, String name, String fileName, String sha256, List<String> urls) {
+public record GamePatch(String id, String name, Kind kind, String fileName, String sha256, List<String> urls) {
+
+  public enum Kind {
+    /** Inno Setup: /SILENT ... /DIR=. */
+    INNO,
+    /** UserPatch's SetupAoC.exe: -i installs with its default options, -g: names the game folder. */
+    USERPATCH
+  }
 
   private static final String RESOURCE = "/aoe/disc/patches.properties";
 
-  /** The patch for {@code game}, if it has one. */
-  public static Optional<GamePatch> forGame(DiscGame game) {
+  /** The patches for {@code game}, in the order they are applied. */
+  public static List<GamePatch> forGame(DiscGame game) {
     return switch (game) {
-      case ROR -> Optional.of(load("ror"));
-      case AOK, AOC -> Optional.of(load("aoe2"));
-      default -> Optional.empty();
+      case AOE -> List.of();
+      case ROR -> List.of(load("ror"));
+      case AOK -> List.of(load("aoe2"));
+      case AOC -> List.of(load("aoe2"), load("userpatch"));
     };
   }
 
@@ -46,7 +55,9 @@ public record GamePatch(String id, String name, String fileName, String sha256, 
     if (name == null) {
       throw new IllegalArgumentException("No patch " + id);
     }
-    return new GamePatch(id, name, properties.getProperty(id + ".file"),
+    return new GamePatch(id, name,
+        Kind.valueOf(properties.getProperty(id + ".kind", "inno").trim().toUpperCase(Locale.ROOT)),
+        properties.getProperty(id + ".file"),
         properties.getProperty(id + ".sha256").toLowerCase(Locale.ROOT),
         Arrays.stream(properties.getProperty(id + ".urls", "").trim().split("\\s+")).filter(s -> !s.isBlank())
             .toList());

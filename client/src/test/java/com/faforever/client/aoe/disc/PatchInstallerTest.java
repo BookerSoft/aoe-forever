@@ -13,7 +13,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Optional;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -39,7 +38,7 @@ public class PatchInstallerTest {
 
   private GamePatch patch(List<String> urls) throws IOException {
     Path file = Files.write(temp.resolve("ref.exe"), SETUP);
-    return new GamePatch("t", "Test patch", "TestPatch.exe", PatchInstaller.sha256(file), urls);
+    return new GamePatch("t", "Test patch", GamePatch.Kind.INNO, "TestPatch.exe", PatchInstaller.sha256(file), urls);
   }
 
   private static byte[] zip(String name, byte[] content) throws IOException {
@@ -69,10 +68,17 @@ public class PatchInstallerTest {
 
   @Test
   public void patchesGoToTheirOwnGameOnly() {
-    assertEquals(Optional.empty(), GamePatch.forGame(DiscGame.AOE));
-    assertEquals("UPatch-HD-1.2-R4-Setup.exe", GamePatch.forGame(DiscGame.ROR).orElseThrow().fileName());
-    GamePatch aoe2 = GamePatch.forGame(DiscGame.AOK).orElseThrow();
-    assertEquals(aoe2, GamePatch.forGame(DiscGame.AOC).orElseThrow());
+    assertEquals(List.of(), GamePatch.forGame(DiscGame.AOE));
+    assertEquals(List.of("UPatch-HD-1.2-R4-Setup.exe"),
+        GamePatch.forGame(DiscGame.ROR).stream().map(GamePatch::fileName).toList());
+    GamePatch aoe2 = GamePatch.forGame(DiscGame.AOK).get(0);
+    assertEquals(List.of(aoe2), GamePatch.forGame(DiscGame.AOK));
+    // the Conquerors: 2.1.2 first, then UserPatch, which rewrites age2_x1.exe
+    List<GamePatch> aoc = GamePatch.forGame(DiscGame.AOC);
+    assertEquals(aoe2, aoc.get(0));
+    assertEquals(GamePatch.Kind.USERPATCH, aoc.get(1).kind());
+    assertEquals("84af1435d3a6379192d2ae4c2e6c7d89e721be754a09b6b6c30d59390c4f8d37", aoc.get(1).sha256());
+    assertEquals(GamePatch.Kind.INNO, aoe2.kind());
     assertEquals("849d60e16ccc1dbb0624d1462d3e770b45562a0bb91d517edffe6e8ef0d307af", aoe2.sha256());
     assertTrue(aoe2.urls().get(0).startsWith("https://github.com/BookerSoft/aoe-forever/releases/download/"));
     assertEquals(2, aoe2.urls().size());
@@ -123,5 +129,8 @@ public class PatchInstallerTest {
     new PatchInstaller(system, temp.resolve("cache")).apply(patch(List.of()), setup, temp.resolve("game"));
     assertEquals(List.of(setup.toString(), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-",
         "/DIR=C:\\Games\\Age of Empires"), system.installers.get(0));
+    GamePatch userPatch = GamePatch.forGame(DiscGame.AOC).get(1);
+    new PatchInstaller(system, temp.resolve("cache")).apply(userPatch, setup, temp.resolve("game"));
+    assertEquals(List.of(setup.toString(), "-i", "-g:C:\\Games\\Age of Empires"), system.installers.get(1));
   }
 }

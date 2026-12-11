@@ -54,7 +54,7 @@ public class DiscInstallTask extends CompletableTask<DiscInstallTask.Result> {
       return new Result(report, applied, failures);
     }
     Set<GamePatch> patches = new LinkedHashSet<>();
-    report.executables().keySet().forEach(game -> GamePatch.forGame(game).ifPresent(patches::add));
+    report.executables().keySet().forEach(game -> patches.addAll(GamePatch.forGame(game)));
     Path installDir = options.installDir().toAbsolutePath().normalize();
     for (GamePatch patch : patches) {
       try {

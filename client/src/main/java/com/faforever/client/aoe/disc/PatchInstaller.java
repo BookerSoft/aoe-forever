@@ -31,9 +31,16 @@ public final class PatchInstaller {
     void update(long bytesDone, long bytesTotal);
   }
 
-  /** Inno Setup's unattended switches; /DIR points it at the folder we installed to. */
-  static List<String> installerArguments(String installDirWindows) {
-    return List.of("/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/DIR=" + installDirWindows);
+  /**
+   * The unattended switches. Inno Setup: /DIR points it at the folder we installed to. UserPatch (SetupAoC.exe,
+   * options read from its binary): -i installs its default features without the window, -g: is the game folder
+   * (else it uses the Age of Kings registry key).
+   */
+  static List<String> installerArguments(GamePatch.Kind kind, String installDirWindows) {
+    return switch (kind) {
+      case INNO -> List.of("/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/DIR=" + installDirWindows);
+      case USERPATCH -> List.of("-i", "-g:" + installDirWindows);
+    };
   }
 
   private final SystemIntegration system;
@@ -150,7 +157,7 @@ public final class PatchInstaller {
 
   /** Runs the installer into {@code installDir}. */
   public void apply(GamePatch patch, Path installer, Path installDir) throws IOException, InterruptedException {
-    int exit = system.runInstaller(installer, installerArguments(system.windowsPath(installDir)));
+    int exit = system.runInstaller(installer, installerArguments(patch.kind(), system.windowsPath(installDir)));
     if (exit != 0) {
       throw new IOException(patch.name() + " setup failed (exit code " + exit + ")");
     }

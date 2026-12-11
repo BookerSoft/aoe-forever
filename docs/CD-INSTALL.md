@@ -63,8 +63,8 @@ as Rise of Rome; the scripts were read from `UNINSTAL.EXE` / `UNINSTALX.EXE` in 
 
 **SafeDisc**: the AoK and AoC executables on the discs are SafeDisc protected (`.ICD`, `clcd32.dll`, `secdrv.sys`).
 Windows 10/11 and Wine do not run SafeDisc, so the disc's executables will not start as they are. Patch 2.1.2 does not
-replace them; a patched executable is needed (for example UserPatch for The Conquerors). The lobby does not bypass
-the protection.
+replace them. For The Conquerors, UserPatch 1.5 (applied after 2.1.2) writes a new `age2_x1.exe`; The Age of Kings'
+`EMPIRES2.EXE` stays as it is on the disc. The lobby itself does not bypass the protection.
 
 ## What the lobby does instead
 
@@ -102,12 +102,16 @@ With **Then download and install the community patch** ticked (the default), the
 | --- | --- | --- |
 | Rise of Rome only | UPatch HD 1.2-R4 | `UPatch-HD-1.2-R4-Setup.exe` |
 | Age of Kings / Conquerors only (run once for the shared folder) | Age of Empires II patch 2.1.2 | `Aoe2Patch212.exe` |
+| The Conquerors, after 2.1.2 | UserPatch 1.5 | `UserPatch-1.5-SetupAoC.exe` (SetupAoC.exe) |
 
-Age of Empires alone gets no patch. Both are Inno Setup installers, hosted on this repository's
+Age of Empires alone gets no patch. UPatch HD and 2.1.2 are Inno Setup installers; UserPatch is its own SetupAoC.exe.
+All are hosted on this repository's
 [`game-patches` release](https://github.com/BookerSoft/aoe-forever/releases/tag/game-patches), with the original ModDB
 mirror links (which expire) as fallbacks; see `client/src/main/resources/aoe/disc/patches.properties`. A download is
 used only if its SHA-256 matches, also when it is a .zip holding the installer, and is cached in
-`~/.aoe-forever/patches`. The installer runs with `/SILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=<game folder>`:
+`~/.aoe-forever/patches`. The Inno installers run with `/SILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=<game folder>`, UserPatch with
+`-i -g:<game folder>` (its switches, read from the binary: `-i` install with default features, `-g:` game folder;
+not yet tried on a real install):
 on Windows through one UAC prompt, elsewhere with the lobby's wine in its prefix. If no source works, the lobby asks
 for a copy the user downloaded. UPatch HD's setup also offers the .NET 4 client profile, which may not install under
 Wine.
