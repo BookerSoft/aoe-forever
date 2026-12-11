@@ -32,15 +32,19 @@ public final class WinePrefixSetup {
   }
 
   /**
-   * Once per client run, before the first Wine launch: with the bundled wine (whose prefix the client owns), set the
-   * prefix up if it is new or has no native DirectPlay. Other wines' bottles are left alone (Settings > Wine
-   * settings can still set them up). Blocks: the first time this downloads DirectX's redistributable (~100 MB).
+   * Once per client run, before the first Wine launch: when the client uses its own prefix (~/.wine-aoef-cx with
+   * the bundled wine, ~/.wine-aoef with another), create it if needed and install native DirectPlay if it is
+   * missing. A bottle chosen with WINEPREFIX or prefix= is left alone (Settings > Wine settings can still set it up). Blocks: the first time this downloads DirectX's redistributable (~100 MB).
    */
   public static synchronized void ensureReadyOnce() {
-    if (checkedThisRun || !WineSupport.needsWine() || !WineSupport.usesBundledWine()) {
+    if (checkedThisRun || !WineSupport.needsWine()) {
       return;
     }
     checkedThisRun = true;
+    moveOldBundledPrefix();
+    if (!WineSupport.usesDefaultPrefix()) {
+      return;
+    }
     Path prefix = prefix();
     if (Files.isRegularFile(prefix.resolve("system.reg")) && hasNativeDirectPlay(prefix)) {
       return;
@@ -48,6 +52,19 @@ public final class WinePrefixSetup {
     log.info("Setting up the Wine prefix {} (first run)", prefix);
     if (!setUp(line -> log.info("[wine setup] {}", line))) {
       log.warn("Wine prefix setup did not finish; hosting and joining may not work. See Settings > Wine settings.");
+    }
+  }
+
+  /** The bundled wine's prefix used to be ~/.aoe-forever/wine-prefix: move it to ~/.wine-aoef-cx once. */
+  private static void moveOldBundledPrefix() {
+    if (Files.isDirectory(WineSupport.OLD_BUNDLED_PREFIX) && !Files.exists(WineSupport.BUNDLED_PREFIX)) {
+      try {
+        Files.move(WineSupport.OLD_BUNDLED_PREFIX, WineSupport.BUNDLED_PREFIX);
+        log.info("Moved the Wine prefix {} to {}", WineSupport.OLD_BUNDLED_PREFIX, WineSupport.BUNDLED_PREFIX);
+        WineSupport.reload();
+      } catch (IOException e) {
+        log.warn("Could not move {} to {}", WineSupport.OLD_BUNDLED_PREFIX, WineSupport.BUNDLED_PREFIX, e);
+      }
     }
   }
 

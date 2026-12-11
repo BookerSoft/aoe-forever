@@ -31,8 +31,8 @@ import java.util.stream.Stream;
  * <p>The Wine binary is the first of: the AOEF_WINE environment variable, {@code wine=} in that file,
  * the wine bundled in the app (AoE Wine CX, tools/macos/build-cx-wine.sh, in {@code <nativeDir>/wine}),
  * a wine found in Tequila, Wine Stable or Homebrew, else "wine" on the PATH.
- * The prefix is the first of: WINEPREFIX, {@code prefix=} in that file, {@code ~/.aoe-forever/wine-prefix}
- * with the bundled wine, else the only Tequila bottle.
+ * The prefix is the first of: WINEPREFIX, {@code prefix=} in that file, else the client's own prefix, which it
+ * creates: {@code ~/.wine-aoef-cx} with the bundled wine, {@code ~/.wine-aoef} with any other wine.
  * Per-game options (large address aware, sync, Metal HUD) come from {@link WineGameSettings}; without a game
  * WINE_LARGE_ADDRESS_AWARE=1 is set unless the environment already sets it: the games need more than 512 MB at 4K.</p>
  */
@@ -40,8 +40,12 @@ import java.util.stream.Stream;
 public final class WineSupport {
   private static final Path CONFIG_DIR = Paths.get(System.getProperty("user.home"), ".aoe-forever");
   private static final Path CONFIG_FILE = CONFIG_DIR.resolve("wine.properties");
-  /** The prefix the bundled wine uses when no other is configured. */
-  public static final Path BUNDLED_PREFIX = CONFIG_DIR.resolve("wine-prefix");
+  /** The prefix the bundled wine (AoE Wine CX) uses when no other is configured. */
+  public static final Path BUNDLED_PREFIX = Paths.get(System.getProperty("user.home"), ".wine-aoef-cx");
+  /** The prefix any other wine uses when no other is configured. */
+  public static final Path SYSTEM_WINE_PREFIX = Paths.get(System.getProperty("user.home"), ".wine-aoef");
+  /** Where the bundled wine's prefix was before it moved to {@link #BUNDLED_PREFIX}. */
+  static final Path OLD_BUNDLED_PREFIX = CONFIG_DIR.resolve("wine-prefix");
   private static final Path TEQUILA_CONTAINER = Paths.get(System.getProperty("user.home"),
       "Library", "Containers", "com.saifeddine.Tequila");
 
@@ -85,8 +89,7 @@ public final class WineSupport {
       prefix = Optional.ofNullable(config().getProperty("prefix"))
           .filter(value -> !value.isBlank())
           .map(String::trim)
-          .or(() -> usesBundledWine() ? Optional.of(BUNDLED_PREFIX.toString()) : Optional.empty())
-          .or(WineSupport::detectTequilaBottle);
+          .or(() -> Optional.of(defaultPrefix().toString()));
       log.info("Wine prefix: {}", prefix.orElse("(Wine default)"));
       cachedPrefix = prefix;
     }
@@ -143,6 +146,16 @@ public final class WineSupport {
     }
     Path root = Paths.get(nativeDir).resolve("wine");
     return Files.isExecutable(root.resolve("bin").resolve("wine")) ? Optional.of(root) : Optional.empty();
+  }
+
+  /** The client's own prefix for the wine in use: {@link #BUNDLED_PREFIX} or {@link #SYSTEM_WINE_PREFIX}. */
+  public static Path defaultPrefix() {
+    return usesBundledWine() ? BUNDLED_PREFIX : SYSTEM_WINE_PREFIX;
+  }
+
+  /** True when no WINEPREFIX or prefix= is set, so the client owns (creates and sets up) the prefix. */
+  public static boolean usesDefaultPrefix() {
+    return winePrefix().map(prefix -> Paths.get(prefix).equals(defaultPrefix())).orElse(false);
   }
 
   /** True when the wine in use is the one bundled in the app. */
@@ -204,8 +217,8 @@ public final class WineSupport {
         "# or Homebrew's wine, else wine on the PATH.",
         "#wine=/Applications/Wine Stable.app/Contents/Resources/wine/bin/wine",
         "#",
-        "# The Wine prefix (bottle) the games are installed in. Default: WINEPREFIX, else ~/.aoe-forever/wine-prefix",
-        "# with the bundled wine, else the only Tequila bottle.",
+        "# The Wine prefix (bottle) the games are installed in. Default: WINEPREFIX, else the client creates its own:",
+        "# ~/.wine-aoef-cx with the bundled wine, ~/.wine-aoef with any other wine.",
         "#prefix=/Users/me/Library/Containers/com.saifeddine.Tequila/Bottles/<bottle id>",
         ""), StandardCharsets.UTF_8);
   }
@@ -250,23 +263,4 @@ public final class WineSupport {
     }
   }
 
-  private static Optional<String> detectTequilaBottle() {
-    Path bottles = TEQUILA_CONTAINER.resolve("Bottles");
-    if (!Files.isDirectory(bottles)) {
-      return Optional.empty();
-    }
-    List<Path> found = new ArrayList<>();
-    try (Stream<Path> children = Files.list(bottles)) {
-      children.filter(path -> Files.isRegularFile(path.resolve("system.reg"))).forEach(found::add);
-    } catch (IOException | UncheckedIOException e) {
-      log.debug("Could not list {}", bottles, e);
-    }
-    if (found.size() == 1) {
-      return Optional.of(found.get(0).toString());
-    }
-    if (found.size() > 1) {
-      log.warn("{} Tequila bottles found; set prefix= in {} to choose one", found.size(), CONFIG_FILE);
-    }
-    return Optional.empty();
-  }
 }

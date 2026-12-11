@@ -150,8 +150,9 @@ public final class WineSettingsWindow {
     actionButtons.add(winecfg);
 
     Label help = new Label("The wine and prefix are chosen in " + WineSupport.configFile()
-        + " (wine=, prefix=). AoE Forever.app brings its own wine (CodeWeavers' open-source CrossOver wine) and uses "
-        + WineSupport.BUNDLED_PREFIX + " unless you set another. Install the games into the prefix the client uses.");
+        + " (wine=, prefix=). Unless you set one, the client creates its own prefix: "
+        + WineSupport.BUNDLED_PREFIX + " with the wine bundled in AoE Forever.app (CodeWeavers' open-source "
+        + "CrossOver wine), " + WineSupport.SYSTEM_WINE_PREFIX + " with any other wine. Install the games into the prefix the client uses.");
     help.setWrapText(true);
     VBox box = new VBox(12, grid, new HBox(10, setUp, winecfg), help);
     box.setPadding(new Insets(12));
