@@ -20,10 +20,10 @@ final class WindowsIntegration implements SystemIntegration {
   private final List<String> warnings = new ArrayList<>();
 
   @Override
-  public Path defaultInstallDir() {
+  public Path defaultInstallDir(DiscGame game) {
     String drive = System.getenv().getOrDefault("SystemDrive", "C:");
     // not Program Files: the games write savegames and settings into their own folder
-    return Paths.get(drive + "\\", "Games", "Age of Empires");
+    return Paths.get(drive + "\\", "Games", game.getFolderName());
   }
 
   @Override
@@ -97,6 +97,41 @@ final class WindowsIntegration implements SystemIntegration {
     String face = name.replaceFirst("(?i)\\.ttf$", "");
     registry.string(RegistryFile.Hive.HKCU, "Software\\Microsoft\\Windows NT\\CurrentVersion\\Fonts",
         face + " (TrueType)", target.toString());
+  }
+
+  @Override
+  public boolean installVideoCodec(Path dll, String driverName, RegistryFile registry) {
+    // Windows disables Indeo (ir50_32) for security since 2009; the games run without their videos
+    if (!warnings.contains(INDEO_WARNING)) {
+      warnings.add(INDEO_WARNING);
+    }
+    return false;
+  }
+
+  static final String INDEO_WARNING = "The disc's Indeo video codec was not installed (Windows blocks it for "
+      + "security), so Age of Empires II skips its videos.";
+
+  @Override
+  public int runInstaller(Path exe, List<String> arguments) throws IOException, InterruptedException {
+    // Start-Process -Verb RunAs shows the UAC prompt; the patch setups need it to write HKLM and the game folder
+    StringBuilder argList = new StringBuilder();
+    for (String argument : arguments) {
+      if (!argList.isEmpty()) {
+        argList.append(',');
+      }
+      argList.append(psQuote(argument.contains(" ") ? '"' + argument + '"' : argument));
+    }
+    String script = "$p = Start-Process -FilePath " + psQuote(exe.toString())
+        + (argList.isEmpty() ? "" : " -ArgumentList " + argList)
+        + " -Verb RunAs -Wait -PassThru; exit $p.ExitCode";
+    Process process = new ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script)
+        .redirectErrorStream(true).start();
+    process.getInputStream().transferTo(java.io.OutputStream.nullOutputStream());
+    return process.waitFor();
+  }
+
+  private static String psQuote(String s) {
+    return "'" + s.replace("'", "''") + "'";
   }
 
   @Override

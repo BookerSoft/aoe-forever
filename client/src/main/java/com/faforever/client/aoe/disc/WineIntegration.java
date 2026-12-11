@@ -1,5 +1,7 @@
 package com.faforever.client.aoe.disc;
 
+import com.faforever.client.fa.WinePrefixSetup;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
@@ -32,12 +34,9 @@ final class WineIntegration implements SystemIntegration {
     this.wineBinary = wineBinary;
   }
 
+  /** The prefix the lobby runs the games in (Settings > Wine settings, the bundled prefix or WINEPREFIX). */
   static WineIntegration fromEnvironment(String wineBinary) {
-    String env = System.getenv("WINEPREFIX");
-    Path prefix = env != null && !env.isBlank()
-        ? Paths.get(env)
-        : Paths.get(System.getProperty("user.home"), ".wine");
-    return new WineIntegration(prefix, wineBinary);
+    return new WineIntegration(WinePrefixSetup.prefix(), wineBinary);
   }
 
   Path getPrefix() {
@@ -53,12 +52,12 @@ final class WineIntegration implements SystemIntegration {
   }
 
   @Override
-  public Path defaultInstallDir() {
+  public Path defaultInstallDir(DiscGame game) {
     Path programFiles = driveC().resolve("Program Files (x86)");
     if (!Files.isDirectory(programFiles)) {
       programFiles = driveC().resolve("Program Files");
     }
-    return programFiles.resolve("Microsoft Games").resolve("Age of Empires");
+    return programFiles.resolve("Microsoft Games").resolve(game.getFolderName());
   }
 
   /** Drive letter (lower case, e.g. "d:") to the real folder it maps to. */
@@ -221,6 +220,59 @@ final class WineIntegration implements SystemIntegration {
     target.toFile().setWritable(true);
   }
 
+  /** The prefix's folder for 32-bit DLLs: syswow64 in a 64-bit prefix. */
+  private Path systemFolder32() {
+    Path windows = driveC().resolve("windows");
+    return Files.isDirectory(windows.resolve("syswow64")) ? windows.resolve("syswow64") : windows.resolve("system32");
+  }
+
+  @Override
+  public boolean installVideoCodec(Path dll, String driverName, RegistryFile registry) throws IOException {
+    Path system = systemFolder32();
+    Files.createDirectories(system);
+    String name = dll.getFileName().toString().toLowerCase(Locale.ROOT);
+    Path target = CaseInsensitivePaths.find(system, name).orElse(system.resolve(name));
+    if (!WinePrefixSetup.isNativeDll(prefix, name)) {
+      // replaces Wine's builtin placeholder, which needs a GStreamer plugin the bundled wines lack
+      if (Files.exists(target)) {
+        target.toFile().setWritable(true);
+      }
+      Files.copy(dll, target, StandardCopyOption.REPLACE_EXISTING);
+      target.toFile().setWritable(true);
+    }
+    registry.string(RegistryFile.Hive.HKLM, "Software\\Microsoft\\Windows NT\\CurrentVersion\\Drivers32", driverName,
+            name)
+        .unredirectedString(RegistryFile.Hive.HKCU, "Software\\Wine\\DllOverrides",
+            name.replaceFirst("\\.dll$", ""), "native,builtin");
+    return true;
+  }
+
+  @Override
+  public int runInstaller(Path exe, List<String> arguments) throws IOException, InterruptedException {
+    List<String> command = new ArrayList<>();
+    command.add(wineBinary);
+    command.add(exe.toString());
+    command.addAll(arguments);
+    ProcessBuilder builder = new ProcessBuilder(command).redirectErrorStream(true);
+    builder.environment().put("WINEPREFIX", prefix.toString());
+    builder.environment().putIfAbsent("WINEDEBUG", "-all");
+    Process process = builder.start();
+    Thread drain = new Thread(() -> {
+      try {
+        process.getInputStream().transferTo(java.io.OutputStream.nullOutputStream());
+      } catch (IOException ignored) {
+        // the process ended
+      }
+    }, "wine-installer-output");
+    drain.setDaemon(true);
+    drain.start();
+    if (!process.waitFor(30, TimeUnit.MINUTES)) {
+      process.destroyForcibly();
+      throw new IOException(exe.getFileName() + " did not finish within 30 minutes");
+    }
+    return process.exitValue();
+  }
+
   @Override
   public List<String> warnings() {
     List<String> result = new ArrayList<>(warnings);
@@ -231,8 +283,11 @@ final class WineIntegration implements SystemIntegration {
     return result;
   }
 
-  /** winetricks records what it installed; Wine's built-in dplayx does not run these games' lobby launch. */
+  /** Wine's built-in dplayx does not run these games' lobby launch; winetricks records the native one. */
   private boolean hasNativeDirectPlay() {
+    if (WinePrefixSetup.hasNativeDirectPlay(prefix)) {
+      return true;
+    }
     Path log = prefix.resolve("winetricks.log");
     try {
       return Files.isRegularFile(log) && Files.readAllLines(log).stream().anyMatch(l -> l.trim().equals("directplay"));

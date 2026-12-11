@@ -80,6 +80,8 @@
                     <CheckBox fx:id="discFullInstallCheckBox" mnemonicParsing="false" selected="true"
                               text="%installFromDisc.full"/>
                 </HBox>
+                <CheckBox fx:id="discPatchCheckBox" mnemonicParsing="false" selected="true" wrapText="true"
+                          text="%installFromDisc.patches"/>
                 <Label fx:id="discStatusLabel" wrapText="true" prefWidth="480"/>
                 <Separator/>
             </VBox>

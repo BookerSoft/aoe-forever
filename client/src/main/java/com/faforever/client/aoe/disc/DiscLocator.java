@@ -13,8 +13,9 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Finds Age of Empires and Rise of Rome discs among mounted drives. A game's setup folder is identified the way the
- * setup itself finds its files: the setup program plus GAME\EMPIRES.EXE (AoE) or GAME\EMPIRESX.EXE (RoR). Compilation
+ * Finds Age of Empires, Rise of Rome, Age of Kings and Conquerors discs among mounted drives. A game's setup folder is
+ * identified the way the setup itself finds its files: the setup program plus GAME\EMPIRES.EXE (AoE), or
+ * GAME\EMPIRESX.EXE (RoR), GAME\EMPIRES2.EXE (AoK) or GAME\AGE2_X1\AGE2_X1.EXE (AoC). Compilation
  * discs keep each game in a subfolder (e.g. {@code aoe1ror/uk}), so two levels below each root are searched too.
  */
 public final class DiscLocator {
@@ -110,6 +111,13 @@ public final class DiscLocator {
     }
     if (rorExe) {
       games.add(new GameDisc(DiscGame.ROR, dir));
+    }
+    // Age of Empires II discs keep most files in a cabinet, but the executables are plain files under GAME
+    if (CaseInsensitivePaths.find(dir, "GAME\\EMPIRES2.EXE").isPresent()) {
+      games.add(new GameDisc(DiscGame.AOK, dir));
+    }
+    if (CaseInsensitivePaths.find(dir, "GAME\\AGE2_X1\\AGE2_X1.EXE").isPresent()) {
+      games.add(new GameDisc(DiscGame.AOC, dir));
     }
     return games;
   }

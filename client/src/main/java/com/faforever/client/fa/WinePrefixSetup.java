@@ -64,7 +64,7 @@ public final class WinePrefixSetup {
   }
 
   /** True if the prefix's 32-bit system folder holds a non-Wine copy of {@code dllName}. */
-  static boolean isNativeDll(Path prefix, String dllName) {
+  public static boolean isNativeDll(Path prefix, String dllName) {
     Path windows = prefix.resolve("drive_c").resolve("windows");
     Path dll = Files.isDirectory(windows.resolve("syswow64"))
         ? windows.resolve("syswow64").resolve(dllName) : windows.resolve("system32").resolve(dllName);

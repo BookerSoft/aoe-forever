@@ -1,7 +1,9 @@
 # Installing the original games from CD/DVD
 
-The client can install Age of Empires (1997) and The Rise of Rome from the user's own discs (or a folder copied from
-one), so the lobby can launch them. Nothing is downloaded or shipped: every game file is read from the disc.
+The client can install Age of Empires (1997), The Rise of Rome, Age of Empires II: The Age of Kings and The Conquerors
+from the user's own discs (or a folder copied from one), so the lobby can launch them. No game file is downloaded or
+shipped: every game file is read from the disc. Afterwards it can download and run the community patch for Rise of Rome
+(UPatch HD) and for Age of Empires II (2.1.2); see [Patches](#patches).
 
 ## What the original setups do (static analysis)
 
@@ -39,6 +41,31 @@ in an installed game folder, with names from `SETUPEXP.DLL`. It requires Age of 
 
 These match a real install (AoE 1.0b + RoR under Wine; the 32-bit keys appear under `Wow6432Node`).
 
+**Age of Empires II** (`AOESETUP.EXE` on the AoK disc, `AOCSetup.Exe` on the Conquerors disc) uses the same engine
+as Rise of Rome; the scripts were read from `UNINSTAL.EXE` / `UNINSTALX.EXE` in an installed folder. Script entries are
+`source|target|group|-1`:
+
+- Sources under `game\` are plain files on the disc. All others are members of the disc's cabinet (`game\Empires2.Cab`
+  on AoK, `MSGAME.CAB` on AoC) or files in the disc root (the Indeo 5 codec `System\Indeo\ir50_32.dll`, fonts in
+  `system\fonts`). Lists: `aok.manifest` (806 entries) and `aoc.manifest` (590).
+- Groups are bit masks: AoK 1 = Typical, 4 = Full only (videos, music); AoC 1, 2 = Full only, 3 = both. A Typical
+  install takes entries with bit 1, a Full install all of them.
+- The Conquerors install into the Age of Kings folder (`age2_x1\age2_x1.exe`) and replace some of its data files.
+- Registry: `HKLM\SOFTWARE\Microsoft\Microsoft Games\Age of Empires\2.0` (`CDPath`, `EXE Path`,
+  `InstallationDirectory`, `InstallType`, `InstalledGroup`, `LangID`, `Version`=2.0a, `VersionType`, `Zone`) and
+  `…\Age of Empires II: The Conquerors Expansion\1.0` (`CDPath`, `EXE Path`, `InstalledGroup`, `LangID`,
+  `Version`=1.0A, …; HKCU `…\1.0\dummykey`).
+- DirectPlay: `Age of Empires II` (`Guid`={FB69A260-5031-11d3-A2D4-006097BA6550}, `File`=Empires2.ICD,
+  `Launcher`=Empires2.Exe) and `Age of Empires II - The Conquerors Expansion` (`Guid`={5DE93F3F-FC90-4ee1-AE5A-63DAFA055950},
+  `File`=`\age2_x1.icd`, `Launcher`=`\age2_x1.Exe`, `Path`=install folder`\Age2_X1`), `CommandLine`=lobby.
+- Indeo 5: `ir50_32.dll` into the 32-bit system folder and `Drivers32` `VIDC.IV50`=ir50_32.dll; without it the videos
+  fail with an MCI error.
+
+**SafeDisc**: the AoK and AoC executables on the discs are SafeDisc protected (`.ICD`, `clcd32.dll`, `secdrv.sys`).
+Windows 10/11 and Wine do not run SafeDisc, so the disc's executables will not start as they are. Patch 2.1.2 does not
+replace them; a patched executable is needed (for example UserPatch for The Conquerors). The lobby does not bypass
+the protection.
+
 ## What the lobby does instead
 
 Native, not shelling out: running the 1997 setup on Windows 10/11 or Wine works poorly (16-bit-era DirectX
@@ -47,18 +74,40 @@ replicate. `com.faforever.client.aoe.disc`:
 
 - `DiscLocator` finds the setups on mounted drives (Windows drive letters, `/Volumes/*`, `/media`, `/run/media`,
   `/mnt`), up to two folders deep for compilation discs (e.g. `aoe1ror\uk`), ignoring name case.
-- `DiscInstaller` copies the manifest's files (Typical or Full), creates the folders, applies RoR's 1.0b update only
+- `CabArchive` (with `LzxDecoder`, ported from libmspack's LZX decoder) reads the AoE II cabinets: stored, MSZIP and
+  LZX folders, each folder decoded once.
+- `DiscInstaller` copies the manifest's files (Typical or Full) from the disc or its cabinet, creates the folders, applies RoR's 1.0b update only
   when AoE is installed in the same run (so UPatch or later patches are not downgraded), and writes the registry values
   above. AoE is installed before RoR; RoR alone needs AoE in the chosen folder.
 - Windows (`WindowsIntegration`): default folder `C:\Games\Age of Empires` (writable, unlike Program Files). One UAC
   prompt runs `reg import … /reg:32` for HKLM and `dism /online /enable-feature /featurename:DirectPlay /all` in
   place of DPLAY50A. HKCU values and fonts need no elevation (fonts go to the per-user font folder).
-- Wine (`WineIntegration`, macOS/Linux): uses `WINEPREFIX` (default `~/.wine`) and `AOEF_WINE`. Default folder is the
-  prefix's `Program Files (x86)\Microsoft Games\Age of Empires`. Registry goes through `wine reg import`, naming
+- Wine (`WineIntegration`, macOS/Linux): uses the lobby's Wine prefix (`WinePrefixSetup.prefix()`) and wine. Default
+  folder is the prefix's `Program Files (x86)\Microsoft Games\Age of Empires` (or `Age of Empires II`). Installs the
+  Indeo 5 codec and its `Drivers32` value, plus a `native,builtin` DLL override. Registry goes through `wine reg import`, naming
   `Wow6432Node` explicitly in 64-bit prefixes. If no drive letter maps the disc, it maps the next free one and marks it
   `cdrom` so the old executables' CD check sees a CD-ROM. Warns when `winetricks directplay` has not been run.
-- Not done: Indeo codec (Windows disables it for security; cinematics may not play), Start menu icons, uninstaller,
-  registration, `PID`.
+- Not done: Indeo codecs on Windows (Windows disables them for security; videos are skipped), Start menu icons,
+  uninstaller, registration, `PID`.
 
-The game install dialog shows **Install from CD/DVD...** for the `aoe` and `ror` game types. When both discs (or a
-combined disc) are found, both games are installed and both game types get their executable set.
+The game install dialog shows **Install from CD/DVD...** for the `aoe`, `ror`, `aok` and `aoc` game types. When both
+discs of a game (or a combined disc) are found, both are installed into one folder and both game types get their
+executable set.
+
+## Patches
+
+With **Then download and install the community patch** ticked (the default), the install continues with:
+
+| Game | Patch | Installer |
+| --- | --- | --- |
+| Rise of Rome only | UPatch HD 1.2-R4 | `UPatch-HD-1.2-R4-Setup.exe` |
+| Age of Kings / Conquerors only (run once for the shared folder) | Age of Empires II patch 2.1.2 | `Aoe2Patch212.exe` |
+
+Age of Empires alone gets no patch. Both are Inno Setup installers, hosted on this repository's
+[`game-patches` release](https://github.com/BookerSoft/aoe-forever/releases/tag/game-patches), with the original ModDB
+mirror links (which expire) as fallbacks; see `client/src/main/resources/aoe/disc/patches.properties`. A download is
+used only if its SHA-256 matches, also when it is a .zip holding the installer, and is cached in
+`~/.aoe-forever/patches`. The installer runs with `/SILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=<game folder>`:
+on Windows through one UAC prompt, elsewhere with the lobby's wine in its prefix. If no source works, the lobby asks
+for a copy the user downloaded. UPatch HD's setup also offers the .NET 4 client profile, which may not install under
+Wine.

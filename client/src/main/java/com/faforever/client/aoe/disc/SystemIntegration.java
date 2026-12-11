@@ -8,8 +8,8 @@ import java.util.Locale;
 /** What differs between installing on Windows and into a Wine prefix (macOS, Linux). */
 public interface SystemIntegration {
 
-  /** Where the games go unless the user picks another folder. */
-  Path defaultInstallDir();
+  /** Where a game goes unless the user picks another folder; expansions share their base game's folder. */
+  Path defaultInstallDir(DiscGame game);
 
   /** The path as the game will see it, e.g. {@code C:\Games\Age of Empires}. */
   String windowsPath(Path path) throws IOException;
@@ -25,6 +25,18 @@ public interface SystemIntegration {
 
   /** Installs a TrueType font from the disc for the current user if the system lacks it. */
   void installFont(Path fontFile, RegistryFile registry) throws IOException;
+
+  /**
+   * Installs a video codec DLL from the disc into the 32-bit system folder and registers it, as AoE II's setup does
+   * for Indeo 5. Returns false when it was left out (Windows blocks Indeo for security).
+   */
+  boolean installVideoCodec(Path dll, String driverName, RegistryFile registry) throws IOException;
+
+  /**
+   * Runs a Windows installer (a game patch's setup) and waits for it; on Windows with administrator rights, as the
+   * patches write to the game folder and HKLM. Returns its exit code.
+   */
+  int runInstaller(Path exe, List<String> arguments) throws IOException, InterruptedException;
 
   /** Things the user still has to do (e.g. enable DirectPlay); empty when nothing is known to be missing. */
   List<String> warnings();

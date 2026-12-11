@@ -9,7 +9,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The file list a game's CD setup copies: path on the disc, path in the install folder, install group. */
+/**
+ * The file list a game's CD setup copies: install group, path on the disc (or in its cabinet), path in the install
+ * folder. Numeric groups are bit masks of install types (bit 1 = Typical); see the manifests' headers.
+ */
 public final class DiscManifest {
 
   public static final String GROUP_TYPICAL = "1";
@@ -17,6 +20,10 @@ public final class DiscManifest {
   public static final String GROUP_FULL = "2";
   /** Rise of Rome's disc carries the Age of Empires 1.0b update; its setup applies it to the AoE install. */
   public static final String GROUP_PATCH = "patch";
+  /** A video codec DLL for the system folder (AoE II's Indeo 5). */
+  public static final String GROUP_CODEC = "codec";
+  /** A TrueType font the setup installs into Windows. */
+  public static final String GROUP_FONT = "font";
 
   public record Entry(String group, String discPath, String installPath) {
   }

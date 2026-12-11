@@ -24,10 +24,29 @@ public class DiscInstallerTest {
   /** Records what would be written instead of touching a real registry. */
   static class FakeSystem implements SystemIntegration {
     final List<RegistryFile> imported = new ArrayList<>();
+    final List<Path> codecs = new ArrayList<>();
+    final List<Path> fonts = new ArrayList<>();
+    final List<List<String>> installers = new ArrayList<>();
 
     @Override
-    public Path defaultInstallDir() {
+    public Path defaultInstallDir(DiscGame game) {
       return null;
+    }
+
+    @Override
+    public boolean installVideoCodec(Path dll, String driverName, RegistryFile registry) {
+      codecs.add(dll);
+      registry.string(RegistryFile.Hive.HKLM, "Software\\Microsoft\\Windows NT\\CurrentVersion\\Drivers32", driverName,
+          dll.getFileName().toString());
+      return true;
+    }
+
+    @Override
+    public int runInstaller(Path exe, List<String> arguments) {
+      List<String> command = new ArrayList<>(List.of(exe.toString()));
+      command.addAll(arguments);
+      installers.add(command);
+      return 0;
     }
 
     @Override
@@ -47,6 +66,7 @@ public class DiscInstallerTest {
 
     @Override
     public void installFont(Path fontFile, RegistryFile registry) {
+      fonts.add(fontFile);
     }
 
     @Override
@@ -184,7 +204,9 @@ public class DiscInstallerTest {
     WineIntegration wine = new WineIntegration(prefix, "wine");
 
     assertEquals("C:\\Program Files (x86)\\Microsoft Games\\Age of Empires",
-        wine.windowsPath(wine.defaultInstallDir()));
+        wine.windowsPath(wine.defaultInstallDir(DiscGame.ROR)));
+    assertEquals("C:\\Program Files (x86)\\Microsoft Games\\Age of Empires II",
+        wine.windowsPath(wine.defaultInstallDir(DiscGame.AOC)));
 
     // the disc folder is on the same file system as the temp dir here, so it falls back to Z:
     RegistryFile registry = new RegistryFile();
