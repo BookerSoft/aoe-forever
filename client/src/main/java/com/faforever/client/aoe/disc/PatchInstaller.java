@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -32,14 +33,13 @@ public final class PatchInstaller {
   }
 
   /**
-   * The unattended switches. Inno Setup: /DIR points it at the folder we installed to. UserPatch (SetupAoC.exe,
-   * options read from its binary): -i installs its default features without the window, -g: is the game folder
-   * (else it uses the Age of Kings registry key).
+   * The unattended switches. Inno Setup: /DIR points it at the folder we installed to. UserPatch (SetupAoC.exe, per its
+   * Readme): -i installs all v1.5 fixes and features without its window; it works on the folder it is run from.
    */
   static List<String> installerArguments(GamePatch.Kind kind, String installDirWindows) {
     return switch (kind) {
       case INNO -> List.of("/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/DIR=" + installDirWindows);
-      case USERPATCH -> List.of("-i", "-g:" + installDirWindows);
+      case USERPATCH -> List.of("-i");
     };
   }
 
@@ -67,9 +67,10 @@ public final class PatchInstaller {
   public Path download(GamePatch patch, Progress progress, BooleanSupplier cancelled)
       throws IOException, InterruptedException {
     Files.createDirectories(cacheDir);
-    Path target = cacheDir.resolve(patch.fileName());
-    if (Files.isRegularFile(target) && patch.sha256().equals(sha256(target))) {
-      return target;
+    for (Path cached : cachedCopies(patch)) {
+      if (Files.isRegularFile(cached) && matches(patch, cached)) {
+        return cached;
+      }
     }
     List<String> failures = new ArrayList<>();
     for (String url : patch.urls()) {
@@ -97,8 +98,9 @@ public final class PatchInstaller {
             progress.update(done, total);
           }
         }
-        if (useFile(patch, part, target)) {
-          return target;
+        Optional<Path> used = useFile(patch, part);
+        if (used.isPresent()) {
+          return used.get();
         }
         failures.add(host(url) + ": not " + patch.name() + " (checksum differs)");
       } catch (IOException | IllegalArgumentException e) {
@@ -111,56 +113,125 @@ public final class PatchInstaller {
   }
 
   /**
-   * A file the user downloaded themselves: the installer or a .zip holding it. Returns the installer, copied into
+   * A file the user downloaded themselves: the release file, the installer, or a .zip holding it. Returns the copy in
    * the cache, or throws if it is not this patch.
    */
   public Path fromFile(GamePatch patch, Path chosen) throws IOException {
     Files.createDirectories(cacheDir);
-    Path target = cacheDir.resolve(patch.fileName());
-    if (!useFile(patch, chosen, target)) {
-      throw new IOException(chosen.getFileName() + " is not " + patch.name() + " (" + patch.fileName() + ")");
+    return useFile(patch, chosen).orElseThrow(() -> new IOException(chosen.getFileName() + " is not " + patch.name()
+        + " (" + patch.fileName() + ")"));
+  }
+
+  private List<Path> cachedCopies(GamePatch patch) {
+    List<Path> copies = new ArrayList<>(List.of(cacheDir.resolve(patch.fileName())));
+    if (patch.runEntry() != null) {
+      copies.add(cacheDir.resolve(patch.runEntry()));
+    }
+    return copies;
+  }
+
+  /** The release file itself, or the installer it holds. */
+  private static boolean matches(GamePatch patch, Path file) throws IOException {
+    String digest = sha256(file);
+    return digest.equals(patch.sha256()) || digest.equals(patch.runSha256());
+  }
+
+  /**
+   * Keeps {@code file} in the cache if it is the release file or its installer; or, if it is some other zip (e.g. a
+   * mirror's), the matching .exe inside it. Empty if it holds neither.
+   */
+  Optional<Path> useFile(GamePatch patch, Path file) throws IOException {
+    String digest = sha256(file);
+    if (digest.equals(patch.sha256())) {
+      return Optional.of(copyInto(file, cacheDir.resolve(patch.fileName())));
+    }
+    if (digest.equals(patch.runSha256())) {
+      return Optional.of(copyInto(file, cacheDir.resolve(patch.runEntry())));
+    }
+    if (!isZip(file)) {
+      return Optional.empty();
+    }
+    try (ZipInputStream zip = new ZipInputStream(Files.newInputStream(file))) {
+      ZipEntry entry;
+      while ((entry = zip.getNextEntry()) != null) {
+        if (entry.isDirectory() || entry.getName().startsWith("__MACOSX/")
+            || !entry.getName().toLowerCase(Locale.ROOT).endsWith(".exe")) {
+          continue;
+        }
+        Path candidate = Files.createTempFile(cacheDir, "patch", ".exe");
+        try {
+          Files.copy(zip, candidate, StandardCopyOption.REPLACE_EXISTING);
+          String entryDigest = sha256(candidate);
+          if (entryDigest.equals(patch.sha256())) {
+            return Optional.of(copyInto(candidate, cacheDir.resolve(patch.fileName())));
+          }
+          if (entryDigest.equals(patch.runSha256())) {
+            return Optional.of(copyInto(candidate, cacheDir.resolve(patch.runEntry())));
+          }
+        } finally {
+          Files.deleteIfExists(candidate);
+        }
+      }
+    }
+    return Optional.empty();
+  }
+
+  private static Path copyInto(Path file, Path target) throws IOException {
+    if (!file.equals(target)) {
+      Files.copy(file, target, StandardCopyOption.REPLACE_EXISTING);
     }
     return target;
   }
 
-  /** Copies {@code file}, or the matching .exe inside it if it is a zip, to {@code target} if its digest matches. */
-  boolean useFile(GamePatch patch, Path file, Path target) throws IOException {
-    if (isZip(file)) {
-      try (ZipInputStream zip = new ZipInputStream(Files.newInputStream(file))) {
-        ZipEntry entry;
-        while ((entry = zip.getNextEntry()) != null) {
-          if (entry.isDirectory() || !entry.getName().toLowerCase(Locale.ROOT).endsWith(".exe")) {
-            continue;
-          }
-          Path candidate = Files.createTempFile(cacheDir, "patch", ".exe");
-          try {
-            Files.copy(zip, candidate, StandardCopyOption.REPLACE_EXISTING);
-            if (patch.sha256().equals(sha256(candidate))) {
-              Files.move(candidate, target, StandardCopyOption.REPLACE_EXISTING);
-              return true;
-            }
-          } finally {
-            Files.deleteIfExists(candidate);
-          }
-        }
+  /**
+   * Runs the patch into {@code installDir}. A zip is unpacked first: its installer ({@link GamePatch#runEntry()}),
+   * checked against its own SHA-256. UserPatch's SetupAoC.exe is copied into the game folder, run from there as its
+   * Readme says, and removed afterwards.
+   */
+  public void apply(GamePatch patch, Path file, Path installDir) throws IOException, InterruptedException {
+    Path installer = isZip(file) ? extractInstaller(patch, file) : file;
+    Path run = installer;
+    if (patch.kind() == GamePatch.Kind.USERPATCH) {
+      Files.createDirectories(installDir);
+      run = installDir.resolve(patch.runEntry() != null ? patch.runEntry() : installer.getFileName().toString());
+      copyInto(installer, run);
+    }
+    try {
+      int exit = system.runInstaller(run, installerArguments(patch.kind(), system.windowsPath(installDir)));
+      if (exit != 0) {
+        throw new IOException(patch.name() + " setup failed (exit code " + exit + ")");
       }
-      return false;
+    } finally {
+      if (!run.equals(installer)) {
+        Files.deleteIfExists(run);
+      }
     }
-    if (!patch.sha256().equals(sha256(file))) {
-      return false;
-    }
-    if (!file.equals(target)) {
-      Files.copy(file, target, StandardCopyOption.REPLACE_EXISTING);
-    }
-    return true;
   }
 
-  /** Runs the installer into {@code installDir}. */
-  public void apply(GamePatch patch, Path installer, Path installDir) throws IOException, InterruptedException {
-    int exit = system.runInstaller(installer, installerArguments(patch.kind(), system.windowsPath(installDir)));
-    if (exit != 0) {
-      throw new IOException(patch.name() + " setup failed (exit code " + exit + ")");
+  /** The zip's installer, written next to the zip in the cache. */
+  private Path extractInstaller(GamePatch patch, Path zipFile) throws IOException {
+    if (patch.runEntry() == null) {
+      throw new IOException(zipFile.getFileName() + ": " + patch.name() + " has no installer to run inside a zip");
     }
+    Files.createDirectories(cacheDir);
+    Path target = cacheDir.resolve(patch.runEntry());
+    try (ZipInputStream zip = new ZipInputStream(Files.newInputStream(zipFile))) {
+      ZipEntry entry;
+      while ((entry = zip.getNextEntry()) != null) {
+        String name = entry.getName();
+        String base = name.substring(name.lastIndexOf('/') + 1);
+        if (entry.isDirectory() || name.startsWith("__MACOSX/") || !base.equalsIgnoreCase(patch.runEntry())) {
+          continue;
+        }
+        Files.copy(zip, target, StandardCopyOption.REPLACE_EXISTING);
+        if (patch.runSha256() != null && !patch.runSha256().equals(sha256(target))) {
+          Files.deleteIfExists(target);
+          throw new IOException(patch.runEntry() + " in " + zipFile.getFileName() + " is not the expected file");
+        }
+        return target;
+      }
+    }
+    throw new IOException(zipFile.getFileName() + " has no " + patch.runEntry());
   }
 
   private static boolean isZip(Path file) throws IOException {

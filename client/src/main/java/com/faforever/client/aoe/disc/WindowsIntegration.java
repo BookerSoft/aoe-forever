@@ -123,6 +123,7 @@ final class WindowsIntegration implements SystemIntegration {
     }
     String script = "$p = Start-Process -FilePath " + psQuote(exe.toString())
         + (argList.isEmpty() ? "" : " -ArgumentList " + argList)
+        + (exe.getParent() == null ? "" : " -WorkingDirectory " + psQuote(exe.getParent().toString()))
         + " -Verb RunAs -Wait -PassThru; exit $p.ExitCode";
     Process process = new ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script)
         .redirectErrorStream(true).start();

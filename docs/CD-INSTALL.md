@@ -102,16 +102,17 @@ With **Then download and install the community patch** ticked (the default), the
 | --- | --- | --- |
 | Rise of Rome only | UPatch HD 1.2-R4 | `UPatch-HD-1.2-R4-Setup.exe` |
 | Age of Kings / Conquerors only (run once for the shared folder) | Age of Empires II patch 2.1.2 | `Aoe2Patch212.exe` |
-| The Conquerors, after 2.1.2 | UserPatch 1.5 | `UserPatch-1.5-SetupAoC.exe` (SetupAoC.exe) |
+| The Conquerors, after 2.1.2 | UserPatch 1.5 | `UserPatch-1.5.zip` (holds `UserPatch/SetupAoC.exe`) |
 
-Age of Empires alone gets no patch. UPatch HD and 2.1.2 are Inno Setup installers; UserPatch is its own SetupAoC.exe.
+Age of Empires alone gets no patch. UPatch HD and 2.1.2 are Inno Setup installers; UserPatch is a zip holding its SetupAoC.exe.
 All are hosted on this repository's
 [`game-patches` release](https://github.com/BookerSoft/aoe-forever/releases/tag/game-patches), with the original ModDB
 mirror links (which expire) as fallbacks; see `client/src/main/resources/aoe/disc/patches.properties`. A download is
 used only if its SHA-256 matches, also when it is a .zip holding the installer, and is cached in
-`~/.aoe-forever/patches`. The Inno installers run with `/SILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=<game folder>`, UserPatch with
-`-i -g:<game folder>` (its switches, read from the binary: `-i` install with default features, `-g:` game folder;
-not yet tried on a real install):
+`~/.aoe-forever/patches`. The Inno installers run with `/SILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=<game folder>`, UserPatch's
+SetupAoC.exe (checked against its own SHA-256) is unpacked, copied into the game folder and run there with `-i`
+("install all fixes and features of the v1.5 update", per its Readme), then removed. It needs a v1.0c `age2_x1.exe`
+and refuses others. Not yet tried on a real install. All installers run in their own folder,
 on Windows through one UAC prompt, elsewhere with the lobby's wine in its prefix. If no source works, the lobby asks
 for a copy the user downloaded. UPatch HD's setup also offers the .NET 4 client profile, which may not install under
 Wine.

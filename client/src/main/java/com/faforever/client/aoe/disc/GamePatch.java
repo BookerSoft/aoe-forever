@@ -19,13 +19,16 @@ import java.util.Properties;
  * @param fileName the installer's file name
  * @param sha256   lower-case hex digest of the installer; downloads that do not match are refused
  * @param urls     tried in order; a URL may serve the installer itself or a .zip that contains it
+ * @param runEntry when the release file is a zip: the installer's file name inside it; else null
+ * @param runSha256 that installer's own SHA-256, so a user's unzipped copy is accepted too; else null
  */
-public record GamePatch(String id, String name, Kind kind, String fileName, String sha256, List<String> urls) {
+public record GamePatch(String id, String name, Kind kind, String fileName, String sha256, List<String> urls,
+                        String runEntry, String runSha256) {
 
   public enum Kind {
     /** Inno Setup: /SILENT ... /DIR=. */
     INNO,
-    /** UserPatch's SetupAoC.exe: -i installs with its default options, -g: names the game folder. */
+    /** UserPatch's SetupAoC.exe: copied into the game folder and run there with -i (all v1.5 fixes and features). */
     USERPATCH
   }
 
@@ -60,6 +63,9 @@ public record GamePatch(String id, String name, Kind kind, String fileName, Stri
         properties.getProperty(id + ".file"),
         properties.getProperty(id + ".sha256").toLowerCase(Locale.ROOT),
         Arrays.stream(properties.getProperty(id + ".urls", "").trim().split("\\s+")).filter(s -> !s.isBlank())
-            .toList());
+            .toList(),
+        properties.getProperty(id + ".run"),
+        java.util.Optional.ofNullable(properties.getProperty(id + ".runSha256")).map(v -> v.toLowerCase(Locale.ROOT))
+            .orElse(null));
   }
 }

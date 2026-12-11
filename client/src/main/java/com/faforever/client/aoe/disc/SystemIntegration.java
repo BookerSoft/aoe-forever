@@ -34,7 +34,7 @@ public interface SystemIntegration {
 
   /**
    * Runs a Windows installer (a game patch's setup) and waits for it; on Windows with administrator rights, as the
-   * patches write to the game folder and HKLM. Returns its exit code.
+   * patches write to the game folder and HKLM. It runs in the installer's folder. Returns its exit code.
    */
   int runInstaller(Path exe, List<String> arguments) throws IOException, InterruptedException;
 

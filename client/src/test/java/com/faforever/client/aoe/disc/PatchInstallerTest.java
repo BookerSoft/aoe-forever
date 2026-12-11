@@ -38,7 +38,8 @@ public class PatchInstallerTest {
 
   private GamePatch patch(List<String> urls) throws IOException {
     Path file = Files.write(temp.resolve("ref.exe"), SETUP);
-    return new GamePatch("t", "Test patch", GamePatch.Kind.INNO, "TestPatch.exe", PatchInstaller.sha256(file), urls);
+    return new GamePatch("t", "Test patch", GamePatch.Kind.INNO, "TestPatch.exe", PatchInstaller.sha256(file), urls,
+        null, null);
   }
 
   private static byte[] zip(String name, byte[] content) throws IOException {
@@ -77,7 +78,10 @@ public class PatchInstallerTest {
     List<GamePatch> aoc = GamePatch.forGame(DiscGame.AOC);
     assertEquals(aoe2, aoc.get(0));
     assertEquals(GamePatch.Kind.USERPATCH, aoc.get(1).kind());
-    assertEquals("84af1435d3a6379192d2ae4c2e6c7d89e721be754a09b6b6c30d59390c4f8d37", aoc.get(1).sha256());
+    assertEquals("UserPatch-1.5.zip", aoc.get(1).fileName());
+    assertEquals("2305db208b7e32ea1265e4bc8b2278ea70e5f00ed629aa0b0873f73f64526e5a", aoc.get(1).sha256());
+    assertEquals("SetupAoC.exe", aoc.get(1).runEntry());
+    assertEquals("84af1435d3a6379192d2ae4c2e6c7d89e721be754a09b6b6c30d59390c4f8d37", aoc.get(1).runSha256());
     assertEquals(GamePatch.Kind.INNO, aoe2.kind());
     assertEquals("849d60e16ccc1dbb0624d1462d3e770b45562a0bb91d517edffe6e8ef0d307af", aoe2.sha256());
     assertTrue(aoe2.urls().get(0).startsWith("https://github.com/BookerSoft/aoe-forever/releases/download/"));
@@ -129,8 +133,37 @@ public class PatchInstallerTest {
     new PatchInstaller(system, temp.resolve("cache")).apply(patch(List.of()), setup, temp.resolve("game"));
     assertEquals(List.of(setup.toString(), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-",
         "/DIR=C:\\Games\\Age of Empires"), system.installers.get(0));
-    GamePatch userPatch = GamePatch.forGame(DiscGame.AOC).get(1);
-    new PatchInstaller(system, temp.resolve("cache")).apply(userPatch, setup, temp.resolve("game"));
-    assertEquals(List.of(setup.toString(), "-i", "-g:C:\\Games\\Age of Empires"), system.installers.get(1));
+
+  }
+
+  /** UserPatch ships as a zip: SetupAoC.exe is unpacked, copied into the game folder, run there and removed. */
+  @Test
+  public void userPatchZipRunsSetupAocFromTheGameFolder() throws Exception {
+    byte[] setupAoc = "MZ pretend SetupAoC".getBytes(StandardCharsets.US_ASCII);
+    Path exeRef = Files.write(temp.resolve("SetupAoC.ref"), setupAoc);
+    Path zip = temp.resolve("UserPatch-1.5.zip");
+    try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(zip))) {
+      out.putNextEntry(new ZipEntry("__MACOSX/UserPatch/._SetupAoC.exe"));
+      out.write(new byte[]{0, 5, 22, 7});
+      out.putNextEntry(new ZipEntry("UserPatch/Readme.html"));
+      out.write("readme".getBytes(StandardCharsets.US_ASCII));
+      out.putNextEntry(new ZipEntry("UserPatch/SetupAoC.exe"));
+      out.write(setupAoc);
+    }
+    GamePatch patch = new GamePatch("userpatch", "UserPatch 1.5", GamePatch.Kind.USERPATCH, "UserPatch-1.5.zip",
+        PatchInstaller.sha256(zip), List.of(serve("/UserPatch-1.5.zip", 200, Files.readAllBytes(zip))),
+        "SetupAoC.exe", PatchInstaller.sha256(exeRef));
+    DiscInstallerTest.FakeSystem system = new DiscInstallerTest.FakeSystem();
+    PatchInstaller installer = new PatchInstaller(system, HttpClient.newHttpClient(), temp.resolve("cache"));
+
+    Path downloaded = installer.download(patch, (d, t) -> { }, () -> false);
+    assertEquals(temp.resolve("cache/UserPatch-1.5.zip"), downloaded);
+    Path game = Files.createDirectories(temp.resolve("game"));
+    installer.apply(patch, downloaded, game);
+
+    assertEquals(List.of(game.resolve("SetupAoC.exe").toString(), "-i"), system.installers.get(0));
+    assertTrue(Files.notExists(game.resolve("SetupAoC.exe")));
+    // a user's own unzipped SetupAoC.exe is accepted as well
+    assertEquals(temp.resolve("cache/SetupAoC.exe"), installer.fromFile(patch, exeRef));
   }
 }

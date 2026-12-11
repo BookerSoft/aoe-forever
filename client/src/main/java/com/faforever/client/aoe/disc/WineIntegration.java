@@ -254,6 +254,9 @@ final class WineIntegration implements SystemIntegration {
     command.add(exe.toString());
     command.addAll(arguments);
     ProcessBuilder builder = new ProcessBuilder(command).redirectErrorStream(true);
+    if (exe.getParent() != null) {
+      builder.directory(exe.getParent().toFile()); // UserPatch works on the folder it runs from
+    }
     builder.environment().put("WINEPREFIX", prefix.toString());
     builder.environment().putIfAbsent("WINEDEBUG", "-all");
     Process process = builder.start();
