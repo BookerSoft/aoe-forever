@@ -1,5 +1,15 @@
 package com.faforever.client.mod;
 
+import com.faforever.client.aoe.disc.DiscGame;
+import com.faforever.client.aoe.disc.DiscInstallTask;
+import com.faforever.client.aoe.disc.DiscInstaller;
+import com.faforever.client.aoe.disc.DiscLocator;
+import com.faforever.client.aoe.disc.GameDisc;
+import com.faforever.client.aoe.disc.GamePatch;
+import com.faforever.client.aoe.disc.PatchInstallTask;
+import com.faforever.client.aoe.disc.PatchInstaller;
+import com.faforever.client.aoe.disc.SystemIntegration;
+import com.faforever.client.fa.WineSupport;
 import com.faforever.client.fa.oa.OaInstallationService;
 import com.faforever.client.fa.oa.OaPolicy;
 import com.faforever.client.fa.oa.OaVersion;
@@ -17,6 +27,7 @@ import com.faforever.client.preferences.GameEngine;
 import com.faforever.client.preferences.EngineUpdates;
 import com.faforever.client.preferences.PreferencesService;
 import com.faforever.client.preferences.TotalAnnihilationPrefs;
+import com.faforever.client.task.TaskService;
 import com.faforever.client.theme.UiService;
 import com.faforever.client.ui.StageHolder;
 import com.google.gson.Gson;
@@ -61,6 +72,7 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
@@ -74,6 +86,9 @@ import java.util.stream.Stream;
 @Slf4j
 public class FeaturedModInstallController implements Controller<Node> {
 
+  /** Downloaded patch installers (UPatch HD, AoE II 2.1.2), kept so a reinstall does not download them again. */
+  private static final Path PATCH_CACHE = Paths.get(System.getProperty("user.home"), ".aoe-forever", "patches");
+
   final PreferencesService preferencesService;
   final UiService uiService;
   final ModService modService;
@@ -81,6 +96,7 @@ public class FeaturedModInstallController implements Controller<Node> {
   final I18n i18n;
   final PlatformService platformService;
   final OaInstallationService oaInstallationService;
+  final TaskService taskService;
 
   public CheckBox useExistingCheckBox;
   public ComboBox<AskAlwaysOrNever> autoUpdateComboBox;
@@ -111,6 +127,11 @@ public class FeaturedModInstallController implements Controller<Node> {
   public Button oaExecutableButton;
   public Label oaStatusLabel;
   public Label oaNoWineLabel;
+  public VBox discInstallBox;
+  public CheckBox discFullInstallCheckBox;
+  public CheckBox discPatchCheckBox;
+  public Button discInstallButton;
+  public Label discStatusLabel;
 
   private FeaturedMod featuredMod;
   private Optional<CompletableFuture<Path>> installedPathFuture;
@@ -185,8 +206,24 @@ public class FeaturedModInstallController implements Controller<Node> {
     configureAutoUpdateOption(taPrefs);
     configureEngineSection(taPrefs);
 
+    Optional<DiscGame> discGame = DiscGame.fromTechnicalName(fm.getTechnicalName());
+    discInstallBox.setVisible(discGame.isPresent());
+    discInstallBox.setManaged(discGame.isPresent());
+    discStatusLabel.setText("");
+
     if (taPrefs.getInstalledPath() != null) {
       installPathTextField.setText(taPrefs.getInstalledPath().toString());
+    }
+    else if (discGame.isPresent()) {
+      // a base game and its expansion share one folder, as their setups do
+      DiscGame family = discGame.get().getFamily();
+      Optional<Path> other = preferencesService.getTotalAnnihilationAllMods().stream()
+          .filter(prefs -> DiscGame.fromTechnicalName(prefs.getBaseGameName())
+              .filter(game -> game.getFamily() == family).isPresent())
+          .map(TotalAnnihilationPrefs::getInstalledPath)
+          .filter(path -> path != null && Files.isDirectory(path))
+          .findFirst();
+      installPathTextField.setText(other.orElseGet(() -> discSystem().defaultInstallDir(discGame.get())).toString());
     }
     else {
       preferencesService.getTotalAnnihilationAllMods().stream()
@@ -326,6 +363,115 @@ public class FeaturedModInstallController implements Controller<Node> {
       });
     }
     autoUpdateComboBox.setValue(preferences.getAutoUpdateEnable());
+  }
+
+  private SystemIntegration discSystem() {
+    return SystemIntegration.forThisSystem(WineSupport.wineBinary());
+  }
+
+  /** Looks for the game's disc on mounted drives, else lets the user point at it, then installs from it. */
+  public void onInstallFromDiscButton(ActionEvent actionEvent) {
+    DiscGame wanted = DiscGame.fromTechnicalName(featuredMod.getTechnicalName()).orElseThrow();
+    discInstallButton.setDisable(true);
+    discStatusLabel.setText(i18n.get("installFromDisc.searching"));
+    CompletableFuture.supplyAsync(DiscLocator::findDiscs).whenComplete((found, error) -> Platform.runLater(() -> {
+      List<GameDisc> discs = found == null ? List.of() : found;
+      if (discs.stream().noneMatch(disc -> disc.game() == wanted)) {
+        DirectoryChooser chooser = new DirectoryChooser();
+        chooser.setTitle(i18n.get("installFromDisc.chooseDisc", wanted.getDisplayName()));
+        File chosen = chooser.showDialog(getRoot().getScene().getWindow());
+        discs = chosen == null ? List.of() : DiscLocator.findDiscs(List.of(chosen.toPath()));
+      }
+      if (discs.stream().noneMatch(disc -> disc.game() == wanted)) {
+        discInstallButton.setDisable(false);
+        discStatusLabel.setText(i18n.get("installFromDisc.notFound", wanted.getDisplayName()));
+        return;
+      }
+      installFromDiscs(wanted, discs);
+    }));
+  }
+
+  /**
+   * Installs the wanted game, plus the other game of its family when it is on the discs found: an expansion needs
+   * its base game in the same folder, and the lobby plays both. Then applies the community patches.
+   */
+  private void installFromDiscs(DiscGame wanted, List<GameDisc> found) {
+    List<GameDisc> chosen = new ArrayList<>();
+    for (DiscGame game : DiscGame.values()) {
+      if (game.getFamily() == wanted.getFamily()) {
+        found.stream().filter(disc -> disc.game() == game).findFirst().ifPresent(chosen::add);
+      }
+    }
+    Path installDir = Path.of(installPathTextField.getText().trim());
+    DiscInstaller.Options options = new DiscInstaller.Options(installDir, discFullInstallCheckBox.isSelected(), false);
+    SystemIntegration system = discSystem();
+    PatchInstaller patchInstaller = new PatchInstaller(system, PATCH_CACHE);
+    DiscInstallTask task = new DiscInstallTask(new DiscInstaller(system), patchInstaller, chosen, options,
+        discPatchCheckBox.isSelected(), i18n.get("installFromDisc.taskTitle", wanted.getDisplayName()));
+    discStatusLabel.textProperty().bind(task.messageProperty());
+    taskService.submitTask(task).getFuture().whenComplete((result, error) -> Platform.runLater(() -> {
+      discStatusLabel.textProperty().unbind();
+      discInstallButton.setDisable(false);
+      if (error != null) {
+        Throwable cause = error instanceof java.util.concurrent.CompletionException && error.getCause() != null
+            ? error.getCause() : error;
+        log.warn("Installing from disc failed", cause);
+        discStatusLabel.setText(cause.getMessage());
+        notificationService.addImmediateWarnNotification("installFromDisc.failed", cause.getMessage());
+        return;
+      }
+      DiscInstaller.Report report = result.report();
+      report.executables().forEach((game, exe) -> {
+        TotalAnnihilationPrefs prefs = preferencesService.getTotalAnnihilation(game.getTechnicalName());
+        preferencesService.setTotalAnnihilation(game.getTechnicalName(), exe,
+            java.util.Objects.requireNonNullElse(
+                game == wanted ? commandLineTextField.getText() : prefs.getCommandLineOptions(), ""),
+            game == wanted ? autoUpdateComboBox.getValue() : prefs.getAutoUpdateEnable());
+      });
+      preferencesService.storeInBackground();
+
+      List<String> notes = new ArrayList<>(report.warnings());
+      if (!report.missingOptionalFiles().isEmpty()) {
+        notes.add(i18n.get("installFromDisc.missingOptional", report.missingOptionalFiles().size()));
+      }
+      result.patchesApplied().forEach(patch -> notes.add(i18n.get("installFromDisc.patchApplied", patch.name())));
+      result.patchFailures().forEach((patch, reason) -> applyPatchFromFile(patchInstaller, patch, reason, installDir));
+      String games = report.executables().keySet().stream().map(DiscGame::getDisplayName)
+          .collect(java.util.stream.Collectors.joining(", "));
+      notificationService.addImmediateInfoNotification("installFromDisc.doneTitle", "installFromDisc.done", games,
+          installDir, notes.isEmpty() ? "" : "\n\n" + String.join("\n", notes));
+
+      Path exe = report.executables().get(wanted);
+      if (exe != null) {
+        stage.hide();
+        installedPathFuture.ifPresent(future -> future.complete(exe));
+      }
+    }));
+  }
+
+  /** A patch download failed (e.g. its mirror link expired): let the user pick a copy they downloaded. */
+  private void applyPatchFromFile(PatchInstaller patchInstaller, GamePatch patch, String reason, Path installDir) {
+    log.warn("Applying {} failed: {}", patch.name(), reason);
+    notificationService.addImmediateWarnNotification("installFromDisc.patchFailed", patch.name(), reason,
+        patch.fileName());
+    FileChooser chooser = new FileChooser();
+    chooser.setTitle(i18n.get("installFromDisc.patchChoose", patch.name()));
+    chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(patch.name(), "*.exe", "*.zip"));
+    File chosen = chooser.showOpenDialog(getRoot().getScene().getWindow());
+    if (chosen == null) {
+      return;
+    }
+    taskService.submitTask(new PatchInstallTask(patchInstaller, patch, chosen.toPath(), installDir)).getFuture()
+        .whenComplete((ignored, error) -> Platform.runLater(() -> {
+          if (error != null) {
+            Throwable cause = error.getCause() != null ? error.getCause() : error;
+            notificationService.addImmediateWarnNotification("installFromDisc.patchFailed", patch.name(),
+                cause.getMessage(), patch.fileName());
+          } else {
+            notificationService.addImmediateInfoNotification("installFromDisc.doneTitle",
+                "installFromDisc.patchApplied", patch.name());
+          }
+        }));
   }
 
   public void onCancelButton(ActionEvent actionEvent)  {
