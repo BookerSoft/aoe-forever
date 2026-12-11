@@ -698,7 +698,14 @@ public class FafApiAccessorImpl implements FafApiAccessor, InitializingBean {
 
   @Override
   public MeResult getOwnPlayer() {
-    return getOne("/me", MeResult.class);
+    MeResult me = getOne("/me", MeResult.class);
+    if (me == null) {
+      // No API: a player with no groups or permissions (e.g. no moderator menu entries).
+      me = new MeResult();
+      me.setGroups(java.util.Set.of());
+      me.setPermissions(java.util.Set.of());
+    }
+    return me;
   }
 
   @Override
@@ -761,7 +768,7 @@ public class FafApiAccessorImpl implements FafApiAccessor, InitializingBean {
   @Override
   public Optional<Game> findReplayById(int id) {
     try {
-      return Optional.of(getOne(REPLAY_ENDPOINT + "/" + id, Game.class, java.util.Map.of(INCLUDE, REPLAY_INCLUDES)));
+      return Optional.ofNullable(getOne(REPLAY_ENDPOINT + "/" + id, Game.class, java.util.Map.of(INCLUDE, REPLAY_INCLUDES)));
     } catch (HttpClientErrorException.NotFound e) {
       return Optional.empty();
     }
@@ -1033,6 +1040,16 @@ public class FafApiAccessorImpl implements FafApiAccessor, InitializingBean {
   public void authorize(int playerId, String username, String password) {
     Api apiProperties = clientProperties.getApi();
 
+    if (!apiProperties.isEnabled()) {
+      // The AoE Forever server has no REST API (leaderboards, vaults, replays, ...). Don't send the
+      // lobby login anywhere: answer reads with no data and writes with an "unavailable" error.
+      log.info("API is disabled (faf-client.api.enabled=false); API features will show no data");
+      restTemplate = null;
+      restOperations = new ApiUnavailableRestTemplate();
+      authorizedLatch.countDown();
+      return;
+    }
+
     ResourceOwnerPasswordResourceDetails details = new ResourceOwnerPasswordResourceDetails();
     details.setClientId(apiProperties.getClientId());
     details.setClientSecret(apiProperties.getClientSecret());
@@ -1052,6 +1069,10 @@ public class FafApiAccessorImpl implements FafApiAccessor, InitializingBean {
 
   @Override
   public String getAccessToken() {
+    if (restTemplate == null) {
+      // No API: nothing to authorize against (gpgnet4ta then skips submitting game file hashes).
+      return "";
+    }
     return restTemplate.getAccessToken().getValue();
   }
 

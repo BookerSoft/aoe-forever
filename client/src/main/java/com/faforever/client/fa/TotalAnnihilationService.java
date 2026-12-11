@@ -199,7 +199,8 @@ public class TotalAnnihilationService {
         // if TLS won't connect, gpgnet4ta falls back to the plaintext port
         "--democompilerplainport", String.valueOf(clientProperties.getReplay().getCompilerPlaintextFallbackPort()),
         "--maxpacketsize", String.valueOf(maxPacketSize),
-        "--hashendpoint", clientProperties.getApi().getBaseUrl() + "/game/launch_codes",
+        // Empty endpoint and token without an API: gpgnet4ta then skips submitting game file hashes.
+        "--hashendpoint", clientProperties.getApi().isEnabled() ? clientProperties.getApi().getBaseUrl() + "/game/launch_codes" : "",
         "--hashtoken", fafService.getApiAccessToken()
     ));
 

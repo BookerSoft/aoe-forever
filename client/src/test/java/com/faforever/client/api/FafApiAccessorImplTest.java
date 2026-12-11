@@ -55,6 +55,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.startsWith;
+import static org.hamcrest.Matchers.empty;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -87,7 +89,9 @@ public class FafApiAccessorImplTest {
     when(restTemplateBuilder.errorHandler(any())).thenReturn(restTemplateBuilder);
     when(restTemplateBuilder.configure(any(OAuth2RestTemplate.class))).thenReturn(restOperations);
 
-    instance = new FafApiAccessorImpl(eventBus, restTemplateBuilder, new ClientProperties(), jsonApiMessageConverter, jsonApiErrorHandler);
+    ClientProperties clientProperties = new ClientProperties();
+    clientProperties.getApi().setEnabled(true);
+    instance = new FafApiAccessorImpl(eventBus, restTemplateBuilder, clientProperties, jsonApiMessageConverter, jsonApiErrorHandler);
     instance.afterPropertiesSet();
     instance.authorize(123, "junit", "42");
   }
@@ -375,5 +379,20 @@ public class FafApiAccessorImplTest {
     assertThat(instance.getMapLatestVersion(localMap.getFolderName()), is(Optional.empty()));
     String parameters = String.format("filter=filename==\"maps/%s.zip\";map.latestVersion.hidden==\"false\"", localMap.getFolderName());
     verify(restOperations).getForObject(contains(parameters), eq(List.class));
+  }
+
+  @Test
+  public void testApiDisabledAnswersEmptyWithoutNetwork() {
+    ClientProperties clientProperties = new ClientProperties();
+    clientProperties.getApi().setBaseUrl("https://api.example.invalid");
+    FafApiAccessorImpl disabled = new FafApiAccessorImpl(eventBus, restTemplateBuilder, clientProperties, jsonApiMessageConverter, jsonApiErrorHandler);
+    disabled.afterPropertiesSet();
+    disabled.authorize(123, "junit", "42");
+
+    assertThat(disabled.getLeaderboards(), is(empty()));
+    assertThat(disabled.getLeaderboardEntriesWithMeta("1", 10, 1).getFirst(), is(empty()));
+    assertThat(disabled.getAccessToken(), is(""));
+    assertThat(disabled.getOwnPlayer().getPermissions(), is(empty()));
+    verify(restTemplateBuilder, never()).configure(any(OAuth2RestTemplate.class));
   }
 }
