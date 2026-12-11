@@ -1,0 +1,81 @@
+name: AoE Wine CX
+
+# Builds "AoE Wine CX" (tools/macos/build-cx-wine.sh): CodeWeavers' FOSS CrossOver wine + DXMT + winetricks +
+# cabextract, x86_64, for AoE Forever.app. It changes rarely and takes about an hour, so it is built only when the
+# script or this workflow changes (or on a manual run) and kept as the pre-release "aoe-wine-cx-<version>".
+# The Mac app job in launcher.yml downloads it from there and puts it in the app.
+
+on:
+  push:
+    paths: ['tools/macos/build-cx-wine.sh', '.github/workflows/cx-wine.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cx-wine-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # Intel runner: wine's x86_64 build runs natively (on Apple Silicon it would need Rosetta for configure/make).
+    runs-on: macos-15-intel
+    timeout-minutes: 240
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build tools
+        run: |
+          brew install bison flex pkgconf mingw-w64 cabextract
+          brew list cmake >/dev/null 2>&1 || command -v cmake || brew install cmake
+
+      - name: Cache CrossOver sources
+        uses: actions/cache@v4
+        with:
+          path: wine-build/crossover-sources-*.tar.gz
+          key: crossover-sources-${{ hashFiles('tools/macos/build-cx-wine.sh') }}
+          restore-keys: crossover-sources-
+
+      - name: Build wine
+        # The full log is long; it is kept as an artifact and its end is printed when the build fails.
+        run: |
+          mkdir -p wine-build
+          if ! tools/macos/build-cx-wine.sh "$PWD/wine-build" > wine-build/build.log 2>&1; then
+            grep -E '^===' wine-build/build.log || true
+            tail -n 150 wine-build/build.log
+            exit 1
+          fi
+          grep -E '^===' wine-build/build.log
+          sed -n '/=== .* checks/,$p' wine-build/build.log
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aoe-wine-cx-build-log
+          path: |
+            wine-build/build.log
+            wine-build/build/config.log
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aoe-wine-cx
+          path: wine-build/aoe-wine-cx-*.tar.xz*
+          if-no-files-found: error
+
+      - name: Publish pre-release
+        run: |
+          set -e
+          file=$(ls wine-build/aoe-wine-cx-*.tar.xz)
+          tag=$(basename "$file" .tar.xz)
+          gh api -X PATCH "repos/${GH_REPO}/git/refs/tags/${tag}" -f sha="${GITHUB_SHA}" -F force=true \
+            || gh api -X POST "repos/${GH_REPO}/git/refs" -f ref="refs/tags/${tag}" -f sha="${GITHUB_SHA}"
+          gh release view "$tag" >/dev/null 2>&1 \
+            || gh release create "$tag" --prerelease --title "AoE Wine CX ${tag#aoe-wine-cx-}" \
+                 --notes "Wine for AoE Forever.app on macOS: CodeWeavers' FOSS CrossOver wine with DXMT, winetricks and cabextract, built by tools/macos/build-cx-wine.sh. The Mac app build bundles it; you do not need to download it yourself."
+          gh release upload "$tag" "$file" "$file.sha256" --clobber

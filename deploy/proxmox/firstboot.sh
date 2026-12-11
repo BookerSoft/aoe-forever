@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # AoE Forever: one-time setup on a container's first start (run by aoe-forever-firstboot.service).
 # Creates random passwords, the MySQL database/user, the RabbitMQ vhost/user, applies migrations,
-# loads AoE/RoR game types, and writes /etc/aoe-forever/server.yml.
+# loads the game types (AoE, RoR, AoE II, The Conquerors), and writes /etc/aoe-forever/server.yml.
 # Set AOEF_SEED_TEST_USERS=0 in /etc/aoe-forever/firstboot.env to remove the Host/Guest test logins.
 set -euo pipefail
 ETC=/etc/aoe-forever
@@ -71,7 +71,7 @@ if [ "$(mysql -N faf -e "SELECT COUNT(*) FROM information_schema.tables WHERE ta
 fi
 /usr/local/sbin/aoe-forever-migrate
 
-echo "== AoE/RoR game types, ladder queues"
+echo "== game types (AoE, RoR, AoE II, The Conquerors), ladder queues"
 mysql faf < "$APP/src/db/aoe-bootstrap.sql"
 if [ "$SEED" = 1 ]; then
   echo "   keeping test logins Host/Guest (password ananab)"

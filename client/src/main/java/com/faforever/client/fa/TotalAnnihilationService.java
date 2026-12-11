@@ -62,6 +62,10 @@ public class TotalAnnihilationService {
   private final LibraryService libraryService;
 
   private Process launchServerProcess;
+  /** The game the running talauncher was started for: under Wine it carries that game's Wine settings. */
+  private String launchServerGame;
+  /** The game whose Wine settings the next launch gets (WineSupport.configure). */
+  private volatile String wineGame;
   private boolean launchServerHasUac;
   private int launchServerPort; // the port the next game's gpgnet4ta is told to use: talauncher's, or the Open Annihilation launch server's
   private int talauncherPort; // the gpgnet4ta process listening on this port may have UAC and the only thing it can do is start TotalA.exe
@@ -369,15 +373,23 @@ public class TotalAnnihilationService {
   }
 
   private Process startTalauncher(String modTechnical, int gameGUID) throws IOException {
+    this.wineGame = modTechnical;
     if (launchServerProcess != null &&
         launchServerKeepAliveTimerTask != null && launchServerKeepAliveTimerTask.retries == 10 &&
-        preferencesService.getPreferences().getRequireUacEnabled() == this.launchServerHasUac) {
+        preferencesService.getPreferences().getRequireUacEnabled() == this.launchServerHasUac &&
+        (!WineSupport.needsWine() || java.util.Objects.equals(modTechnical, launchServerGame))) {
       logger.info("[startLaunchServer] already started, is healthy and should have required UAC");
       // an Open Annihilation game in between pointed launchServerPort at its own launch server
       this.launchServerPort = this.talauncherPort;
       return null;
     }
 
+    if (WineSupport.needsWine() && launchServerProcess != null && launchServerProcess.isAlive()) {
+      // Another game's talauncher: DirectPlay starts the game from it, so it must carry this game's Wine settings
+      logger.info("[startLaunchServer] restarting talauncher for {} (was {})", modTechnical, launchServerGame);
+      launchServerProcess.destroy();
+    }
+    this.launchServerGame = modTechnical;
     this.talauncherPort = getFreeTcpPort();
     this.launchServerPort = this.talauncherPort;
     this.launchServerHasUac = preferencesService.getPreferences().getRequireUacEnabled();
@@ -396,7 +408,9 @@ public class TotalAnnihilationService {
     // bundle. Override binaries still find their own DLLs via Windows DLL-search-order step 1
     // (EXE's own directory).
     this.launchServerProcess = launch(getNativeGpgnet4taDir(), startLaunchServerCommand);
-    this.launchServerProcess.onExit().thenRun(() -> launchServerKeepAliveTimer.cancel());
+    // This process's own timer: a replaced talauncher's exit must not stop the next one's keep-alive
+    Timer keepAliveTimer = launchServerKeepAliveTimer;
+    this.launchServerProcess.onExit().thenRun(keepAliveTimer::cancel);
     return this.launchServerProcess;
   }
 
@@ -478,6 +492,7 @@ public class TotalAnnihilationService {
   }
 
   public Process startGameOffline(String modTechnical, List<String> args) throws IOException {
+    this.wineGame = modTechnical;
     TotalAnnihilationPrefs prefs = preferencesService.getTotalAnnihilation(modTechnical);
     if (isOpenAnnihilation(modTechnical)) {
       Path oaExe = oaInstallationService.ensureExecutable(modTechnical).join();
@@ -496,6 +511,7 @@ public class TotalAnnihilationService {
   public Process startGame(String modTechnical, int uid, @Nullable List<String> additionalArgs, int gpgPort,
                            Player currentPlayer, String demoCompilerUrl, @Nullable String ircUrl, boolean autoLaunch,
                            boolean isRated) throws IOException {
+    this.wineGame = modTechnical;
     TotalAnnihilationPrefs prefs = preferencesService.getTotalAnnihilation(modTechnical);
     boolean openAnnihilation = isOpenAnnihilation(modTechnical);
     this.freePort47624(openAnnihilation);
@@ -534,6 +550,7 @@ public class TotalAnnihilationService {
   }
 
   public Process startReplay(String modTechnical, String replayUrlOrPath, Integer replayId, String playerName) throws IOException {
+    this.wineGame = modTechnical;
     TotalAnnihilationPrefs prefs = preferencesService.getTotalAnnihilation(modTechnical);
     boolean openAnnihilation = isOpenAnnihilation(modTechnical);
 
@@ -638,7 +655,9 @@ public class TotalAnnihilationService {
     ProcessBuilder processBuilder = new ProcessBuilder();
     processBuilder.directory(launchWorkingDirectory.toFile());
     processBuilder.command(launchCommand);
-    WineSupport.configure(processBuilder);
+    // With the bundled wine: create its prefix and install DirectPlay before the first launch (once per run)
+    WinePrefixSetup.ensureReadyOnce();
+    WineSupport.configure(processBuilder, wineGame);
 
     // Redact before logging: the gpgnet4ta command line carries --hashtoken <api access token>.
     // The ProcessBuilder keeps the real command.

@@ -101,7 +101,9 @@ values
 -- Featured mods = game types. Technical names match launcher --gamemod (lower case).
 insert into game_featuredMods (id, gamemod, name, description, publish, git_url, git_branch, file_extension, allow_override)
 values (1, 'ror', 'Rise of Rome', 'Age of Empires: The Rise of Rome', 1, NULL, NULL, NULL, FALSE),
-       (2, 'aoe', 'Age of Empires', 'Age of Empires (1997)', 1, NULL, NULL, NULL, FALSE);
+       (2, 'aoe', 'Age of Empires', 'Age of Empires (1997)', 1, NULL, NULL, NULL, FALSE),
+       (3, 'aok', 'Age of Empires II', 'Age of Empires II: The Age of Kings', 1, NULL, NULL, NULL, FALSE),
+       (4, 'aoc', 'The Conquerors', 'Age of Empires II: The Conquerors', 1, NULL, NULL, NULL, FALSE);
 
 insert into leaderboard (id, technical_name, name_key, description_key)
 values (1, "global", "leaderboard.global.name", "leaderboard.global.desc"),

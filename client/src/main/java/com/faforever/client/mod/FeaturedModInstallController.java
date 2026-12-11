@@ -267,19 +267,31 @@ public class FeaturedModInstallController implements Controller<Node> {
     return known != null && known.isAgeOfEmpires();
   }
 
-  /** The game's executable in {@code folder}, matched case-insensitively (CD installs are upper case, Wine's vary). */
+  /**
+   * The game's executable in {@code folder}, matched case-insensitively (CD installs are upper case, Wine's vary).
+   * The Conquerors' age2_x1.exe is also found from the Age of Kings folder, in its age2_x1 subfolder.
+   */
   private Path gameExecutable(Path folder) {
     KnownFeaturedMod known = featuredMod == null ? null : KnownFeaturedMod.fromString(featuredMod.getTechnicalName());
     String exeName = known == null ? "TotalA.exe" : known.getExecutableFileName();
+    Path found = findIgnoringCase(folder, exeName, true);
+    if (found == null && known == KnownFeaturedMod.AOC) {
+      Path subfolder = findIgnoringCase(folder, "age2_x1", false);
+      found = subfolder == null ? null : findIgnoringCase(subfolder, exeName, true);
+    }
+    return found != null ? found : folder.resolve(exeName);
+  }
+
+  private static Path findIgnoringCase(Path folder, String name, boolean file) {
     File[] files = folder.toFile().listFiles();
     if (files != null) {
-      for (File file : files) {
-        if (file.isFile() && file.getName().equalsIgnoreCase(exeName)) {
-          return file.toPath();
+      for (File candidate : files) {
+        if ((file ? candidate.isFile() : candidate.isDirectory()) && candidate.getName().equalsIgnoreCase(name)) {
+          return candidate.toPath();
         }
       }
     }
-    return folder.resolve(exeName);
+    return null;
   }
 
   public void show(Window owner) {

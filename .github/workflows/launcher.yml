@@ -13,7 +13,7 @@ on:
   push:
     branches: [main]
     tags: ['v*']
-    paths: ['launcher/**', 'client/**', 'packaging/**', '.github/workflows/launcher.yml']
+    paths: ['launcher/**', 'client/**', 'packaging/**', 'tools/macos/**', '.github/workflows/launcher.yml']
   pull_request:
     paths: ['launcher/**', 'client/**', 'packaging/**', '.github/workflows/launcher.yml']
   workflow_dispatch:
@@ -110,6 +110,24 @@ jobs:
           if [ -z "$identity" ]; then echo "::error::No Developer ID Application identity in MACOS_CERT_P12"; exit 1; fi
           echo "MACOS_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
           echo "MACOS_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+
+      # AoE Wine CX, built by cx-wine.yml (tools/macos/build-cx-wine.sh) and kept as a pre-release. Without it the
+      # app is still built, and uses a wine installed on the Mac.
+      - name: Download AoE Wine CX
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(sed -n 's/^CX_VERSION=//p' tools/macos/build-cx-wine.sh)
+          mkdir -p wine-dl
+          if gh release download "aoe-wine-cx-$version" -R "$GITHUB_REPOSITORY" -D wine-dl -p "aoe-wine-cx-$version.tar.xz*"; then
+            # The .sha256 file names the file by its path on the build machine: compare the hash only
+            expected=$(awk '{print $1}' "wine-dl/aoe-wine-cx-$version.tar.xz.sha256")
+            actual=$(shasum -a 256 "wine-dl/aoe-wine-cx-$version.tar.xz" | awk '{print $1}')
+            [ "$expected" = "$actual" ] || { echo "::error::aoe-wine-cx-$version.tar.xz checksum mismatch"; exit 1; }
+            echo "AOEF_WINE_TARBALL=$PWD/wine-dl/aoe-wine-cx-$version.tar.xz" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No aoe-wine-cx-$version release yet (run the AoE Wine CX workflow); the app is built without its own wine."
+          fi
 
       - name: Package AoE Forever.app
         env:
