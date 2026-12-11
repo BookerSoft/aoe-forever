@@ -2,9 +2,10 @@
 # Packages "AoE Forever.app" for macOS (Apple Silicon) from:
 #   - the lobby client, built first with: see the mac-app job in .github/workflows/launcher.yml
 #   - the Windows launcher build (gpgnet4ta.exe, talauncher.exe, ... and DLLs), which the client runs under Wine
-#   - optionally AoE Wine CX (tools/macos/build-cx-wine.sh): AOEF_WINE_TARBALL=/path/aoe-wine-cx-<version>.tar.xz
-#     puts that wine in Contents/app/natives/wine, and the client uses it unless another wine is configured.
-#     Its winetricks is replaced with winetricks' current master (AOEF_WINETRICKS_REF=<branch|tag|bundled>).
+#   - AoE Wine CX (tools/macos/build-cx-wine.sh) in Contents/app/natives/wine: AOEF_WINE_TARBALL=/path/aoe-wine-cx-*.tar.xz,
+#     else the aoe-wine-cx-<version> release is downloaded (AOEF_WINE_TARBALL=none: no wine). The client uses it
+#     unless another wine is configured.
+#   - winetricks' current master in Contents/MacOS/winetricks (AOEF_WINETRICKS_REF=<branch|tag|bundled>).
 #
 # Usage: packaging/macos/build-app.sh <launcher bin dir> <output dir>
 # Needs a JDK (jlink, jpackage) on the PATH or in JAVA_HOME, and macOS (iconutil, sips, codesign, ditto).
@@ -84,33 +85,57 @@ else
   echo "warning: faf-ice-adapter.jar not downloaded; online games will not connect" >&2
 fi
 
-if [ -n "${AOEF_WINE_TARBALL:-}" ]; then
-  tar -xJf "$AOEF_WINE_TARBALL" -C "$natives"
-  [ -x "$natives/wine/bin/wine" ] || { echo "$AOEF_WINE_TARBALL has no wine/bin/wine" >&2; exit 1; }
+# AoE Wine CX. Local builds get it too: without AOEF_WINE_TARBALL the release that cx-wine.yml publishes is
+# downloaded (checksum checked). AOEF_WINE_TARBALL=none builds an app with no wine of its own.
+wine_tarball=${AOEF_WINE_TARBALL:-}
+if [ -z "$wine_tarball" ]; then
+  cx_version=$(sed -n 's/^CX_VERSION=//p' "$repo/tools/macos/build-cx-wine.sh")
+  wine_url=https://github.com/BookerSoft/aoe-forever/releases/download/aoe-wine-cx-$cx_version/aoe-wine-cx-$cx_version.tar.xz
+  echo "Downloading AoE Wine CX $cx_version"
+  if curl -fsSL --retry 3 -o "$work/aoe-wine-cx.tar.xz" "$wine_url" \
+      && curl -fsSL --retry 3 -o "$work/aoe-wine-cx.tar.xz.sha256" "$wine_url.sha256"; then
+    expected=$(awk '{print $1}' "$work/aoe-wine-cx.tar.xz.sha256")
+    actual=$(shasum -a 256 "$work/aoe-wine-cx.tar.xz" | awk '{print $1}')
+    [ "$expected" = "$actual" ] || { echo "AoE Wine CX download: checksum mismatch" >&2; exit 1; }
+    wine_tarball=$work/aoe-wine-cx.tar.xz
+  else
+    echo "warning: could not download $wine_url" >&2
+  fi
+fi
+
+if [ -n "$wine_tarball" ] && [ "$wine_tarball" != none ]; then
+  tar -xJf "$wine_tarball" -C "$natives"
+  [ -x "$natives/wine/bin/wine" ] || { echo "$wine_tarball has no wine/bin/wine" >&2; exit 1; }
   echo "Bundled wine: $(cat "$natives/wine/VERSION" 2>/dev/null)"
 
-  # The newest winetricks, from its master branch at the time of this build (AOEF_WINETRICKS_REF picks another
-  # branch or tag; AOEF_WINETRICKS_REF=bundled keeps the release built into AoE Wine CX). Microsoft's download links
-  # and checksums change, and winetricks fixes its verbs on master long before its next release. The commit used
-  # is written to wine/README.txt. If GitHub can't be reached, the bundled release stays.
+  # winetricks goes in Contents/MacOS, next to the app's launcher, where the client looks for it first. It is the
+  # newest winetricks, from its master branch at the time of this build (AOEF_WINETRICKS_REF picks another branch
+  # or tag; AOEF_WINETRICKS_REF=bundled keeps the release built into AoE Wine CX). Microsoft's download links and
+  # checksums change, and winetricks fixes its verbs on master long before its next release. The commit used is
+  # written to wine/README.txt. If GitHub can't be reached, the release in AoE Wine CX is used. cabextract, which
+  # winetricks needs, stays in wine/bin (the client puts that on winetricks' PATH).
   wt_ref=${AOEF_WINETRICKS_REF:-master}
+  wt_dest=$app/Contents/MacOS/winetricks
+  cp "$natives/wine/bin/winetricks" "$work/winetricks"
   if [ "$wt_ref" != bundled ]; then
     wt_repo=https://github.com/Winetricks/winetricks
     wt_sha=$(git ls-remote "$wt_repo" "refs/heads/$wt_ref" "refs/tags/$wt_ref^{}" "refs/tags/$wt_ref" 2>/dev/null | head -1 | cut -f1)
-    if [ -n "$wt_sha" ] && curl -fsSL --retry 3 -o "$work/winetricks" "https://raw.githubusercontent.com/Winetricks/winetricks/$wt_sha/src/winetricks" \
-        && head -1 "$work/winetricks" | grep -q '^#!/bin/sh' && grep -q '^WINETRICKS_VERSION=' "$work/winetricks"; then
-      wt_version=$(sed -n 's/^WINETRICKS_VERSION=//p' "$work/winetricks" | head -1)
-      install -m 755 "$work/winetricks" "$natives/wine/bin/winetricks"
+    if [ -n "$wt_sha" ] && curl -fsSL --retry 3 -o "$work/winetricks.new" "https://raw.githubusercontent.com/Winetricks/winetricks/$wt_sha/src/winetricks" \
+        && head -1 "$work/winetricks.new" | grep -q '^#!/bin/sh' && grep -q '^WINETRICKS_VERSION=' "$work/winetricks.new"; then
+      mv "$work/winetricks.new" "$work/winetricks"
       curl -fsSL --retry 3 -o "$natives/wine/share/wine/COPYING.winetricks" \
         "https://raw.githubusercontent.com/Winetricks/winetricks/$wt_sha/COPYING" || true
-      echo "winetricks replaced at app build: $wt_version, $wt_repo/tree/$wt_sha ($wt_ref)" >> "$natives/wine/README.txt"
-      echo "Bundled winetricks: $wt_version ($wt_ref @ $wt_sha)"
+      echo "winetricks (Contents/MacOS/winetricks): $(sed -n 's/^WINETRICKS_VERSION=//p' "$work/winetricks" | head -1)," \
+        "$wt_repo/tree/$wt_sha ($wt_ref), put in at app build" >> "$natives/wine/README.txt"
     else
-      echo "warning: could not fetch winetricks $wt_ref; keeping the one in AoE Wine CX" >&2
+      echo "warning: could not fetch winetricks $wt_ref; using the one in AoE Wine CX" >&2
     fi
   fi
+  install -m 755 "$work/winetricks" "$wt_dest"
+  rm -f "$natives/wine/bin/winetricks"
+  echo "Bundled winetricks: $(sed -n 's/^WINETRICKS_VERSION=//p' "$wt_dest" | head -1) in Contents/MacOS"
 else
-  echo "warning: AOEF_WINE_TARBALL not set; the app has no wine of its own (it uses Tequila / Wine Stable / Homebrew's)" >&2
+  echo "warning: no AoE Wine CX; the app has no wine of its own (it uses Wine Stable / Homebrew's / Tequila's)" >&2
 fi
 
 # Check it is a complete, self-contained app bundle.
@@ -148,6 +173,8 @@ else
     if file -b "$f" | grep -q 'Mach-O'; then sign "$f"; fi
   done
   sign "$app/Contents/runtime"
+  # A script in Contents/MacOS is nested code too: sign it before the bundle (its signature goes in xattrs)
+  [ -f "$app/Contents/MacOS/winetricks" ] && sign "$app/Contents/MacOS/winetricks"
   sign "$app/Contents/MacOS/$app_name"
   sign "$app"
   codesign --verify --deep --strict --verbose=2 "$app"

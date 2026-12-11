@@ -165,10 +165,18 @@ public final class WineSupport {
         .orElse(false);
   }
 
-  /** winetricks: the bundled one, else one on the PATH or from Homebrew. */
+  /**
+   * winetricks: the app's ({@code Contents/MacOS/winetricks}, next to its launcher; older builds kept it in the
+   * bundled wine's bin), else one from Homebrew or the system.
+   */
   public static Optional<Path> winetricks() {
-    Optional<Path> bundled = bundledWineRoot().map(root -> root.resolve("bin").resolve("winetricks"))
-        .filter(Files::isExecutable);
+    String nativeDir = System.getProperty("nativeDir");
+    Optional<Path> bundled = Optional.ofNullable(nativeDir).filter(dir -> !dir.isBlank())
+        .map(dir -> Paths.get(dir).toAbsolutePath().getParent())
+        .map(Path::getParent)
+        .map(contents -> contents.resolve("MacOS").resolve("winetricks"))
+        .filter(Files::isExecutable)
+        .or(() -> bundledWineRoot().map(root -> root.resolve("bin").resolve("winetricks")).filter(Files::isExecutable));
     if (bundled.isPresent()) {
       return bundled;
     }
