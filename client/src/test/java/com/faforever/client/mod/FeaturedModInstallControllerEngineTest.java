@@ -51,7 +51,7 @@ public class FeaturedModInstallControllerEngineTest extends AbstractPlainJavaFxT
     when(i18n.get(anyString(), any())).thenAnswer(i -> i.getArgument(0));
 
     instance = new FeaturedModInstallController(prefs, ui, mock(ModService.class), mock(NotificationService.class), i18n,
-        mock(PlatformService.class), new OaInstallationService(prefs));
+        mock(PlatformService.class), new OaInstallationService(prefs), mock(com.faforever.client.task.TaskService.class));
     loadFxml("theme/featured_mod_install.fxml", clazz -> instance);
     FeaturedMod fm = new FeaturedMod();
     fm.setTechnicalName("tacc");
