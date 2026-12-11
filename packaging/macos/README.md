@@ -51,7 +51,7 @@ with `AOEF_WINE_TARBALL=~/wine-build/aoe-wine-cx-26.3.0.tar.xz packaging/macos/b
 - **Bottle**: `WINEPREFIX`, else `prefix=` in `~/.aoe-forever/wine.properties`, else the client's own bottle,
   which it creates: `~/.wine-aoef-cx` with the bundled Wine, `~/.wine-aoef` with any other Wine (Mac and Linux).
 
-In its own bottle the client creates the bottle and installs Microsoft's DirectPlay (`winetricks directplay`,
+When it uses its own bottle, the client creates it and installs Microsoft's DirectPlay (`winetricks directplay`,
 which downloads DirectX's redistributable the first time) in the background when it starts. A bottle in the old
 place, `~/.aoe-forever/wine-prefix`, is moved to `~/.wine-aoef-cx`. Install the games into
 that bottle, or point `prefix=` at the bottle that already has them. Example:
