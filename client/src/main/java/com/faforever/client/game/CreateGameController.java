@@ -168,9 +168,6 @@ public class CreateGameController implements Controller<Pane> {
   public TextField maxRankingTextField;
   public CheckBox enforceRankingCheckBox;
   public ListView<FeaturedMod> featuredModListView;
-  public HBox libraryNoticeBox;
-  public Label libraryNoticeLabel;
-  public Button libraryOpenOaButton;
   public ListView<MapBean> mapListView;
   public StackPane createGameRoot;
   public Button createGameButton;
@@ -1251,7 +1248,6 @@ public class CreateGameController implements Controller<Pane> {
     modService.getFeaturedMods().thenAccept(featuredModBeans -> JavaFxUtil.runLater(() -> {
       ObservableList<FeaturedMod> modSource = FXCollections.observableArrayList(featuredModBeans);
       featuredModListView.setItems(modSource.filtered(FeaturedMod::isVisible));
-      offerLibraryMods(modSource);
       featuredModListView.getSelectionModel().selectedItemProperty().addListener((observable, oldValue, newValue) -> {
         if (newValue != null && libraryHeaders.contains(newValue)) {
           // a section header: step over it in the direction of travel
@@ -1266,113 +1262,9 @@ public class CreateGameController implements Controller<Pane> {
     }));
   }
 
-  /**
-   * Adds one entry per installed Library mod below the featured mods. Each entry is a pseudo featured mod
-   * "oalibrary" named after the Library mod; picking one lists the OA maps for that mod and hosts an unrated OA game.
-   */
-  private void offerLibraryMods(ObservableList<FeaturedMod> modSource) {
-    // the snapshot changes when OA is closed after its first-run setup, so render on every change, not once
-    librarySnapshotListener = (observable, oldValue, newValue) -> {
-      if (newValue != null) {
-        JavaFxUtil.runLater(() -> renderLibrary(modSource, newValue));
-      }
-    };
-    libraryService.snapshotProperty().addListener(new javafx.beans.value.WeakChangeListener<>(librarySnapshotListener));
-    libraryService.refresh(true).exceptionally(throwable -> {
-      log.info("Open Annihilation Library mods are not offered: {}", throwable.getMessage());
-      return null;
-    });
-  }
-
-  /**
-   * Called each time the dialog is shown: this controller lives for the whole session, so the Library would
-   * otherwise stay as it was at the first open. Never downloads (the first open already may).
-   */
-  public void recheckLibrary() {
-    if (librarySnapshotListener != null) {
-      libraryService.refresh(false).exceptionally(throwable -> {
-        log.info("Open Annihilation Library re-check failed: {}", throwable.getMessage());
-        return null;
-      });
-    }
-  }
-
-  /** Replaces the Library section (header and entries) and the notice with what the snapshot says, keeping the selection. */
-  private void renderLibrary(ObservableList<FeaturedMod> modSource, LibrarySnapshot snapshot) {
-    FeaturedMod selected = featuredModListView.getSelectionModel().getSelectedItem();
-    LibraryMod selectedLibraryMod = libraryEntries.get(selected);
-    boolean placeholderWasSelected = isLibraryPlaceholder(selected);
-    LibraryPrompts.EntryPlan plan = LibraryPrompts.entryPlan(snapshot);
-    modSource.removeAll(libraryHeaders);
-    modSource.removeAll(libraryEntries.keySet());
-    if (libraryPlaceholder != null) {
-      modSource.remove(libraryPlaceholder);
-      libraryPlaceholder = null;
-    }
-    libraryHeaders.clear();
-    libraryEntries.clear();
-    showLibraryNotice(snapshot, plan);
-    FeaturedMod reselect = null;
-    if (plan.header()) {
-      FeaturedMod header = new FeaturedMod();
-      header.setTechnicalName("");
-      header.setDisplayName(i18n.get("game.create.libraryHeader"));
-      header.setDescription("");
-      header.setVisible(true);
-      libraryHeaders.add(header);
-      modSource.add(header);
-    }
-    if (plan.placeholder()) {
-      libraryPlaceholder = new FeaturedMod();
-      libraryPlaceholder.setTechnicalName(LibraryGameInfo.UMBRELLA_FEATURED_MOD);
-      libraryPlaceholder.setDisplayName(i18n.get("game.create.libraryPlaceholder"));
-      libraryPlaceholder.setDescription(i18n.get("game.create.libraryPlaceholderDescription"));
-      libraryPlaceholder.setVisible(true);
-      modSource.add(libraryPlaceholder);
-      if (placeholderWasSelected) {
-        reselect = libraryPlaceholder;
-      }
-    }
-    for (LibraryMod mod : plan.mods()) {
-      FeaturedMod entry = new FeaturedMod();
-      entry.setTechnicalName(LibraryGameInfo.UMBRELLA_FEATURED_MOD);
-      entry.setDisplayName(mod.version().isBlank() ? mod.name() : mod.name() + " " + mod.version());
-      entry.setDescription(i18n.get("game.create.libraryDescription"));
-      entry.setVisible(true);
-      libraryEntries.put(entry, mod);
-      modSource.add(entry);
-      if (selectedLibraryMod != null && selectedLibraryMod.id().equals(mod.id())
-          && selectedLibraryMod.version().equals(mod.version())) {
-        reselect = entry;
-      }
-    }
-    if (reselect != null) {
-      featuredModListView.getSelectionModel().select(reselect);
-    } else if (selectedLibraryMod != null || placeholderWasSelected) {
-      selectLastOrDefaultGameType();
-    }
-  }
-
   /** Whether the entry is the stand-in shown when no Library mods are installed (it can never be hosted). */
   private boolean isLibraryPlaceholder(FeaturedMod mod) {
     return mod != null && mod == libraryPlaceholder;
-  }
-
-  /** Says why the Library section offers nothing (no OA, OA not allowed, first-run setup not done). */
-  private void showLibraryNotice(LibrarySnapshot snapshot, LibraryPrompts.EntryPlan plan) {
-    String notice = plan.placeholder()
-        ? i18n.get("game.create.libraryNotice.noMods")
-        : libraryPrompts.noticeFor(snapshot.readiness());
-    libraryNoticeLabel.setText(notice);
-    libraryNoticeBox.setVisible(notice != null);
-    libraryNoticeBox.setManaged(notice != null);
-    boolean openOa = notice != null && (plan.placeholder() || libraryPrompts.offersOpenOa(snapshot.readiness()));
-    libraryOpenOaButton.setVisible(openOa);
-    libraryOpenOaButton.setManaged(openOa);
-  }
-
-  public void onLibraryOpenOaClicked(ActionEvent actionEvent) {
-    libraryPrompts.openOa();
   }
 
   private void setButtonStatesForFeaturedMod(FeaturedMod featuredMod) {
@@ -2029,10 +1921,6 @@ public class CreateGameController implements Controller<Pane> {
     FeaturedMod fm = null;
     if (featuredModListView.getSelectionModel().getSelectedItem() != null) {
       fm = featuredModListView.getSelectionModel().getSelectedItem();
-    }
-    if (fm != null && (libraryEntries.containsKey(fm) || isLibraryPlaceholder(fm))) {
-      libraryPrompts.openOa();
-      return;
     }
     if (fm != null) {
       CompletableFuture<Path> future = new CompletableFuture();
