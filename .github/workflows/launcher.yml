@@ -60,7 +60,17 @@ jobs:
 
   mac-app:
     needs: windows-x86
-    runs-on: macos-latest   # Apple Silicon (macos-14 is retired)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: aarch64            # Apple Silicon
+            runner: macos-latest
+            javafx: mac-aarch64
+          - arch: x64                # Intel
+            runner: macos-15-intel
+            javafx: mac
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
 
@@ -82,8 +92,8 @@ jobs:
         run: |
           chmod +x gradlew
           # TAF's other native downloads are skipped, as in client.yml (there is no faf-uid for macOS).
-          ./gradlew --no-daemon -PjavafxPlatform=mac-aarch64 downloadIceAdapter
-          ./gradlew --no-daemon -PjavafxPlatform=mac-aarch64 -x test -x downloadNativeDependencies installDist
+          ./gradlew --no-daemon -PjavafxPlatform=${{ matrix.javafx }} downloadIceAdapter
+          ./gradlew --no-daemon -PjavafxPlatform=${{ matrix.javafx }} -x test -x downloadNativeDependencies installDist
 
       # Optional Developer ID signing and notarization; see packaging/macos/README.md for the secrets.
       # Without MACOS_CERT_P12 the app is signed ad hoc.
@@ -142,8 +152,8 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: aoe-forever-mac-aarch64
-          path: dist/AoE-Forever-mac-aarch64.zip
+          name: aoe-forever-mac-${{ matrix.arch }}
+          path: dist/AoE-Forever-mac-${{ matrix.arch }}.zip
           if-no-files-found: error
 
   windows-app:
@@ -196,7 +206,8 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: aoe-forever-mac-aarch64
+          pattern: aoe-forever-mac-*
+          merge-multiple: true
           path: dist
 
       - uses: actions/download-artifact@v4
@@ -210,15 +221,18 @@ jobs:
       - name: Publish release
         run: |
           set -e
-          files="dist/AoE-Forever-win-x64.zip dist/AoE-Forever-launcher-win-x86.zip dist/AoE-Forever-mac-aarch64.zip"
+          files="dist/AoE-Forever-win-x64.zip dist/AoE-Forever-launcher-win-x86.zip dist/AoE-Forever-mac-aarch64.zip dist/AoE-Forever-mac-x64.zip"
           if [ "${GITHUB_REF_TYPE}" = tag ]; then
             gh release create "${GITHUB_REF_NAME}" $files --verify-tag --generate-notes --title "AoE Forever ${GITHUB_REF_NAME}"
           else
             # Rolling pre-release: move the nightly tag to this commit and replace the files.
             gh api -X PATCH "repos/${GH_REPO}/git/refs/tags/nightly" -f sha="${GITHUB_SHA}" -F force=true \
               || gh api -X POST "repos/${GH_REPO}/git/refs" -f ref=refs/tags/nightly -f sha="${GITHUB_SHA}"
-            gh release view nightly >/dev/null 2>&1 \
-              || gh release create nightly --prerelease --title "Nightly build" \
-                   --notes "Latest build. Windows: unzip AoE-Forever-win-x64.zip and run AoE Forever.exe. Mac: unzip, then right-click AoE Forever.app and choose Open the first time (the app is not notarized)."
+            notes="Latest build. Windows (64-bit Intel/AMD): unzip AoE-Forever-win-x64.zip and run AoE Forever.exe. Mac: AoE-Forever-mac-aarch64.zip for Apple Silicon, AoE-Forever-mac-x64.zip for Intel; unzip, then right-click AoE Forever.app and choose Open the first time (the app is not notarized)."
+            if gh release view nightly >/dev/null 2>&1; then
+              gh release edit nightly --notes "$notes"
+            else
+              gh release create nightly --prerelease --title "Nightly build" --notes "$notes"
+            fi
             gh release upload nightly $files --clobber
           fi

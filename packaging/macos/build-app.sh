@@ -145,7 +145,13 @@ for f in "Contents/Info.plist" "Contents/MacOS/$app_name" "Contents/runtime/Cont
 done
 echo "App bundle contents:"; (cd "$work/out" && find "$app_name.app" -maxdepth 3 | sort)
 
-zip_path=$out_dir/AoE-Forever-mac-aarch64.zip
+# aarch64 (Apple Silicon) or x64 (Intel): the arch of the JDK the app was built with, which is the runtime it bundles.
+case "$(file -b "$app/Contents/runtime/Contents/Home/bin/java")" in
+  *arm64*) mac_arch=aarch64 ;;
+  *x86_64*) mac_arch=x64 ;;
+  *) echo "cannot tell the bundled Java runtime's arch" >&2; exit 1 ;;
+esac
+zip_path=$out_dir/AoE-Forever-mac-$mac_arch.zip
 
 if [ -z "${MACOS_SIGN_IDENTITY:-}" ]; then
   # No Developer ID: sign ad hoc. Adding files broke jpackage's signature, and Apple Silicon
@@ -201,4 +207,4 @@ fi
 
 rm -f "$zip_path"
 ditto -c -k --keepParent "$app" "$zip_path"
-echo "Built $zip_path (version $app_version, signed: $signed_with)"
+echo "Built $zip_path ($mac_arch, version $app_version, signed: $signed_with)"
