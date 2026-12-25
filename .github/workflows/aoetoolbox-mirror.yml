@@ -1,0 +1,78 @@
+# Copies ta-forever/taftoolbox, with its full history, branches and tags, into
+# BookerSoft/aoetoolbox, then adds the AoE scenario tool (scntool) on a branch.
+#
+# Needs a repository secret AOETOOLBOX_TOKEN: a fine-grained personal access token
+# with access to BookerSoft/aoetoolbox and the permissions
+# "Contents: Read and write" and "Workflows: Read and write" (taftoolbox has
+# workflow files, and GitHub refuses pushes of those without it).
+#
+# Run it from the Actions tab. "replace_main" overwrites aoetoolbox's main with
+# taftoolbox's master; leave it off to push taftoolbox's master to upstream/master only.
+name: Mirror taftoolbox into aoetoolbox
+
+on:
+  workflow_dispatch:
+    inputs:
+      replace_main:
+        description: "Overwrite aoetoolbox main with taftoolbox master"
+        type: boolean
+        default: true
+      scntool_branch:
+        description: "Branch to push the AoE scenario tool to (empty to skip)"
+        type: string
+        default: aoe-scenario-tool
+
+permissions:
+  contents: read
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check token
+        env:
+          TOKEN: ${{ secrets.AOETOOLBOX_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::Add a repository secret AOETOOLBOX_TOKEN (see the comment at the top of this workflow)."
+            exit 1
+          fi
+
+      - name: Check out patches
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/aoetoolbox
+          path: aoe-forever
+
+      - name: Clone taftoolbox
+        run: git clone https://github.com/ta-forever/taftoolbox.git taftoolbox
+
+      - name: Push to aoetoolbox
+        working-directory: taftoolbox
+        env:
+          TOKEN: ${{ secrets.AOETOOLBOX_TOKEN }}
+          REPLACE_MAIN: ${{ inputs.replace_main }}
+          SCNTOOL_BRANCH: ${{ inputs.scntool_branch }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add aoetoolbox "https://x-access-token:${TOKEN}@github.com/BookerSoft/aoetoolbox.git"
+
+          # Every upstream branch under upstream/<name>, plus the tags.
+          refspecs=()
+          for b in $(git for-each-ref --format='%(refname:lstrip=3)' refs/remotes/origin | grep -vx HEAD); do
+            refspecs+=("refs/remotes/origin/$b:refs/heads/upstream/$b")
+          done
+          git push --force aoetoolbox "${refspecs[@]}"
+          git push aoetoolbox --tags
+
+          if [ "$REPLACE_MAIN" = "true" ]; then
+            git push --force aoetoolbox refs/remotes/origin/master:refs/heads/main
+          fi
+
+          if [ -n "$SCNTOOL_BRANCH" ]; then
+            git checkout -b "$SCNTOOL_BRANCH" origin/master
+            git am --committer-date-is-author-date ../aoe-forever/.github/aoetoolbox/*.patch
+            git push --force aoetoolbox "HEAD:refs/heads/$SCNTOOL_BRANCH"
+          fi

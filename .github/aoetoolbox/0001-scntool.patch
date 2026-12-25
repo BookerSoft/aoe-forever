@@ -1,0 +1,1350 @@
+From b96afca297e3eb67cb9d1a17a2fde1cbd0f88457 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 11 Dec 2026 19:53:43 +0000
+Subject: [PATCH] Add scntool: list AoE/RoR/AoK/AoC scenarios and draw previews
+
+libs/aoe reads .scn/.scx files (header, scenario data, mission picture,
+map tiles and placed objects), following SiegeEngineers/genie-rs.
+apps/scntool mirrors maptool: delimited or JSON listing, CRC32, diamond
+minimap previews with start positions, mission picture, and a
+positions-coords side-car. BUILD_TA_TOOLS=OFF builds only the AoE tools.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019nNt5JZEWQNWg79amZ7Vwr
+---
+ CMakeLists.txt              |  20 +-
+ README.md                   |  28 +++
+ apps/scntool/CMakeLists.txt |  10 +
+ apps/scntool/scntool.cpp    | 485 ++++++++++++++++++++++++++++++++++++
+ docs/scenario-format.md     | 116 +++++++++
+ libs/aoe/AoeScenario.cpp    | 467 ++++++++++++++++++++++++++++++++++
+ libs/aoe/AoeScenario.h      | 108 ++++++++
+ libs/aoe/CMakeLists.txt     |  14 ++
+ 8 files changed, 1245 insertions(+), 3 deletions(-)
+ create mode 100644 README.md
+ create mode 100644 apps/scntool/CMakeLists.txt
+ create mode 100644 apps/scntool/scntool.cpp
+ create mode 100644 docs/scenario-format.md
+ create mode 100644 libs/aoe/AoeScenario.cpp
+ create mode 100644 libs/aoe/AoeScenario.h
+ create mode 100644 libs/aoe/CMakeLists.txt
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index d988cae..9fec0a2 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1,13 +1,27 @@
+ cmake_minimum_required(VERSION 3.16)
+-project(taftoolbox)
++project(aoetoolbox)
+ set (CMAKE_CXX_STANDARD 17)
+ 
+-find_package(Qt5 COMPONENTS Core Gui Network Widgets REQUIRED)
++# The AoE scenario tool only needs QtCore/QtGui and zlib. The TA tools and client
++# inherited from taftoolbox are still here; turn them off with -DBUILD_TA_TOOLS=OFF.
++option(BUILD_TA_TOOLS "Build the Total Annihilation tools and client from taftoolbox" ON)
++
++if(BUILD_TA_TOOLS)
++    find_package(Qt5 COMPONENTS Core Gui Network Widgets REQUIRED)
++else()
++    find_package(Qt5 COMPONENTS Core Gui REQUIRED)
++endif()
+ 
+ # -------------- libcommuni submodule --------
+ set(ENABLE_IRC ON CACHE BOOL "Enable IRC integration using libcommuni https://github.com/communi/libcommuni")
+ set(LIBCOMMUNI_DIR "${CMAKE_BINARY_DIR}/libcommuni" CACHE PATH "Path to libcommuni binaries https://github.com/communi/libcommuni")
+ 
++# -------------- AOE SCENARIO TOOL ----
++add_subdirectory(libs/nswf)
++add_subdirectory(libs/aoe)
++add_subdirectory(apps/scntool)
++
++if(BUILD_TA_TOOLS)
+ # -------------- COMPARE ASSETS TOOL --
+ add_executable(compare_assets
+     compare_assets.cpp)
+@@ -21,10 +35,10 @@ install(TARGETS compare_assets)
+ 
+ # -------------- MAP TOOL -------------
+ add_subdirectory(libs/gpgnet)
+-add_subdirectory(libs/nswf)
+ add_subdirectory(libs/rwe)
+ add_subdirectory(libs/ta)
+ add_subdirectory(libs/tafclient)
+ add_subdirectory(libs/taflib)
+ add_subdirectory(apps/maptool)
+ add_subdirectory(apps/taf-cpp-client)
++endif()
+diff --git a/README.md b/README.md
+new file mode 100644
+index 0000000..657908d
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,28 @@
++# aoetoolbox
++
++Fork of [ta-forever/taftoolbox](https://github.com/ta-forever/taftoolbox) for
++[aoe-forever](https://github.com/bookersoft/aoe-forever): tools for Age of Empires,
++Rise of Rome, Age of Kings and The Conquerors.
++
++## scntool
++
++Lists scenarios (.scn/.scx) and draws previews, the way `maptool` does for TA maps.
++
++```
++scntool --gamepath "C:/Games/Age of Empires" --hash --thumb previews/
++scntool --json --mapname "Bronze Age$" path/to/Scenario/
++```
++
++See [docs/scenario-format.md](docs/scenario-format.md) for the file format and the
++output fields.
++
++## Building
++
++Needs Qt 5 (Core, Gui) and zlib. To build only the AoE tools:
++
++```
++cmake -S . -B build -DBUILD_TA_TOOLS=OFF
++cmake --build build
++```
++
++The TA tools and client from taftoolbox are still built by default.
+diff --git a/apps/scntool/CMakeLists.txt b/apps/scntool/CMakeLists.txt
+new file mode 100644
+index 0000000..7232c2c
+--- /dev/null
++++ b/apps/scntool/CMakeLists.txt
+@@ -0,0 +1,10 @@
++add_executable(scntool
++    scntool.cpp)
++
++target_link_libraries(scntool
++    aoe
++    nswf
++    Qt5::Core
++    Qt5::Gui)
++
++install(TARGETS scntool)
+diff --git a/apps/scntool/scntool.cpp b/apps/scntool/scntool.cpp
+new file mode 100644
+index 0000000..2e9bdf5
+--- /dev/null
++++ b/apps/scntool/scntool.cpp
+@@ -0,0 +1,485 @@
++// scntool: list Age of Empires / Rise of Rome / Age of Kings / Conquerors scenarios
++// (.scn, .scx) and draw minimap previews for them, the way maptool does for TA maps.
++//
++// Output (default, one record per scenario, fields separated by 0x1f, like maptool):
++//   name, file, crc32, description, size (WxH), players, game, format version, data version
++// --json writes one JSON object per line instead.
++
++#include <algorithm>
++#include <cmath>
++#include <fstream>
++#include <iomanip>
++#include <iostream>
++#include <map>
++#include <sstream>
++
++#include <QtCore/qcommandlineparser.h>
++#include <QtCore/qdir.h>
++#include <QtCore/qfile.h>
++#include <QtCore/qfileinfo.h>
++#include <QtCore/qjsonarray.h>
++#include <QtCore/qjsondocument.h>
++#include <QtCore/qjsonobject.h>
++#include <QtCore/qtextcodec.h>
++#include <QtGui/qguiapplication.h>
++#include <QtGui/qimage.h>
++#include <QtGui/qpainter.h>
++
++#include "aoe/AoeScenario.h"
++#include "nswf/nswfl_crc32.h"
++
++static bool VERBOSE = false;
++#define LOG_DEBUG(x) if (VERBOSE) { std::cerr << x << std::endl; }
++
++namespace
++{
++    // Scenario strings are Windows-1252.
++    QString fromCp1252(const std::string& s)
++    {
++        static QTextCodec* codec = QTextCodec::codecForName("Windows-1252");
++        return codec ? codec->toUnicode(s.data(), int(s.size())) : QString::fromLatin1(s.data(), int(s.size()));
++    }
++
++    // Approximate minimap colours. AoE1/RoR terrain ids from openage's RoR converter
++    // (internal_nyan_names.py), AoK/AoC ids from the AoC terrain table.
++    QRgb aoe1TerrainColour(int id)
++    {
++        switch (id)
++        {
++        case 0: case 12: case 16: return qRgb(0x5e, 0x8c, 0x3a);   // grass
++        case 1: case 15: return qRgb(0x30, 0x60, 0xa8);            // water
++        case 2: return qRgb(0xd8, 0xc8, 0x90);                     // beach
++        case 3: return qRgb(0x3a, 0x70, 0xb0);                     // thin river
++        case 4: return qRgb(0x5c, 0x98, 0xb8);                     // shallows
++        case 5: return qRgb(0x4a, 0x7a, 0x30);                     // jungle edge
++        case 6: case 14: return qRgb(0xd0, 0xb0, 0x70);            // desert
++        case 7: case 8: case 9: return qRgb(0xb0, 0xa0, 0x40);     // crops / farm
++        case 10: case 13: case 19: case 20: return qRgb(0x2a, 0x55, 0x1c); // forests
++        case 11: return qRgb(0xa0, 0x78, 0x48);                    // dirt
++        case 17: return qRgb(0, 0, 0);                             // fog
++        case 18: case 21: return qRgb(0x3c, 0x68, 0x28);           // forest edges
++        case 22: return qRgb(0x20, 0x40, 0x88);                    // deep water
++        default: return qRgb(0x80, 0x80, 0x80);
++        }
++    }
++
++    QRgb aok1TerrainColour(int id)
++    {
++        switch (id)
++        {
++        case 0: case 9: case 12: case 16: return qRgb(0x5e, 0x8c, 0x3a);   // grass
++        case 1: case 15: return qRgb(0x30, 0x60, 0xa8);                    // water
++        case 2: return qRgb(0xd8, 0xc8, 0x90);                             // beach
++        case 3: case 6: case 11: case 27: return qRgb(0xa0, 0x78, 0x48);   // dirt
++        case 4: return qRgb(0x5c, 0x98, 0xb8);                             // shallows
++        case 5: return qRgb(0x6a, 0x7a, 0x30);                             // leaves
++        case 7: case 8: case 29: case 30: case 31: return qRgb(0xb0, 0xa0, 0x40); // farms
++        case 10: case 13: case 17: case 18: case 19: case 20: case 21: return qRgb(0x2a, 0x55, 0x1c); // forests
++        case 14: return qRgb(0xd0, 0xb0, 0x70);                            // desert
++        case 22: return qRgb(0x20, 0x40, 0x88);                            // deep water
++        case 23: return qRgb(0x28, 0x50, 0x98);                            // medium water
++        case 24: case 25: case 38: case 39: return qRgb(0x90, 0x80, 0x60); // roads
++        case 26: case 35: case 37: return qRgb(0xc0, 0xd8, 0xe8);          // ice
++        case 32: case 33: case 34: case 36: return qRgb(0xe8, 0xe8, 0xf0); // snow
++        default: return qRgb(0x80, 0x80, 0x80);
++        }
++    }
++
++    // AoE1 player colours: blue, red, yellow, brown, orange, green, grey, cyan.
++    const QRgb PLAYER_COLOURS_AOE1[8] = {
++        qRgb(0x2c, 0x50, 0xe8), qRgb(0xd8, 0x18, 0x18), qRgb(0xf0, 0xe0, 0x20), qRgb(0x90, 0x58, 0x28),
++        qRgb(0xf0, 0x8c, 0x18), qRgb(0x20, 0xb0, 0x20), qRgb(0xa0, 0xa0, 0xa0), qRgb(0x20, 0xd0, 0xd0) };
++    // AoK: blue, red, green, yellow, cyan, purple, grey, orange.
++    const QRgb PLAYER_COLOURS_AOK[8] = {
++        qRgb(0x2c, 0x50, 0xe8), qRgb(0xd8, 0x18, 0x18), qRgb(0x20, 0xb0, 0x20), qRgb(0xf0, 0xe0, 0x20),
++        qRgb(0x20, 0xd0, 0xd0), qRgb(0xb0, 0x30, 0xc0), qRgb(0xa0, 0xa0, 0xa0), qRgb(0xf0, 0x8c, 0x18) };
++
++    const std::uint16_t TOWN_CENTER = 109;      // same id in AoE1 and AoK
++    const std::uint16_t GOLD_MINE = 66;
++    const std::uint16_t STONE_MINE = 102;
++    const std::uint16_t BERRY_BUSH = 59;
++
++    bool isAoe1(const aoe::Scenario& s)
++    {
++        return s.game() == "aoe";
++    }
++
++    // AoE and RoR write identical versions. RoR saves .scx; a .scn that places a RoR-only
++    // unit (camel rider 338, slinger 347, fire galley 360) also needs RoR.
++    std::string gameOf(const aoe::Scenario& s, const QFileInfo& file)
++    {
++        const std::string g = s.game();
++        if (g != "aoe")
++        {
++            return g;
++        }
++        if (file.suffix().compare("scx", Qt::CaseInsensitive) == 0)
++        {
++            return "ror";
++        }
++        for (const auto& p : s.players)
++        {
++            for (const auto& o : p.objects)
++            {
++                if (o.type == 338 || o.type == 347 || o.type == 360) return "ror";
++            }
++        }
++        return "aoe";
++    }
++
++    QRgb playerColour(const aoe::Scenario& s, int player)
++    {
++        return (isAoe1(s) ? PLAYER_COLOURS_AOE1 : PLAYER_COLOURS_AOK)[player % 8];
++    }
++
++    // Start position per active player: its first town centre, else the centre of its objects.
++    std::vector<std::pair<int, QPointF>> startPositions(const aoe::Scenario& s)
++    {
++        std::vector<std::pair<int, QPointF>> out;
++        for (int n = 0; n < 16; ++n)
++        {
++            const aoe::ScenarioPlayer& p = s.players[n];
++            if (!p.active || p.objects.empty())
++            {
++                continue;
++            }
++            auto tc = std::find_if(p.objects.begin(), p.objects.end(), [](const aoe::ScenarioObject& o) { return o.type == TOWN_CENTER; });
++            if (tc != p.objects.end())
++            {
++                out.emplace_back(n, QPointF(tc->x, tc->y));
++                continue;
++            }
++            double x = 0, y = 0;
++            for (const auto& o : p.objects) { x += o.x; y += o.y; }
++            out.emplace_back(n, QPointF(x / p.objects.size(), y / p.objects.size()));
++        }
++        return out;
++    }
++
++    // Top-down image, one pixel per tile. Pixel (x, y) is object coordinate (x, y).
++    QImage terrainImage(const aoe::Scenario& s)
++    {
++        QImage img(int(s.mapWidth), int(s.mapHeight), QImage::Format_RGB32);
++        const bool aoe1 = isAoe1(s);
++        for (std::uint32_t row = 0; row < s.mapHeight; ++row)
++        {
++            for (std::uint32_t col = 0; col < s.mapWidth; ++col)
++            {
++                const aoe::ScenarioTile& t = s.tiles[std::size_t(row) * s.mapWidth + col];
++                QColor c = aoe1 ? aoe1TerrainColour(t.terrain) : aok1TerrainColour(t.terrain);
++                // A little shading by elevation so hills show.
++                c = c.lighter(100 + 6 * std::max<int>(0, t.elevation));
++                img.setPixel(int(col), int(row), c.rgb());
++            }
++        }
++        return img;
++    }
++
++    void drawObjects(QPainter& painter, const aoe::Scenario& s, double scale)
++    {
++        painter.setPen(Qt::NoPen);
++        const double r = std::max(1.0, scale * 0.8);
++        for (const auto& o : s.gaiaObjects)
++        {
++            QColor c;
++            if (o.type == GOLD_MINE) c = QColor(0xf8, 0xd8, 0x30);
++            else if (o.type == STONE_MINE) c = QColor(0xc8, 0xc8, 0xc8);
++            else if (o.type == BERRY_BUSH) c = QColor(0xe0, 0x60, 0xa0);
++            else continue;
++            painter.setBrush(c);
++            painter.drawEllipse(QPointF(o.x, o.y) * scale, r, r);
++        }
++        for (int n = 0; n < 16; ++n)
++        {
++            painter.setBrush(QColor(playerColour(s, n)));
++            for (const auto& o : s.players[n].objects)
++            {
++                painter.drawRect(QRectF(o.x * scale - r, o.y * scale - r, 2 * r, 2 * r));
++            }
++        }
++    }
++
++    // Draw the map as a diamond like the in-game minimap, size wide and size/2 tall.
++    QImage diamond(const QImage& topDown, int size)
++    {
++        QImage out(size, size / 2, QImage::Format_ARGB32);
++        out.fill(Qt::transparent);
++        QPainter painter(&out);
++        painter.setRenderHint(QPainter::SmoothPixmapTransform);
++        painter.setRenderHint(QPainter::Antialiasing);
++        // Map square of side w -> diamond: rotate 45 deg, squash vertically by 2.
++        const double w = topDown.width();
++        const double h = topDown.height();
++        const double diag = (w + h) / std::sqrt(2.0);
++        const double k = size / diag;
++        QTransform t;
++        t.translate(size / 2.0, 0);
++        t.scale(k, k / 2.0);
++        t.rotate(45);
++        painter.setTransform(t);
++        painter.drawImage(QRectF(0, 0, w, h), topDown);
++        return out;
++    }
++
++    QImage mini(const aoe::Scenario& s, int size, bool withPositions, bool withObjects)
++    {
++        const double scale = 4.0;
++        QImage topDown = terrainImage(s).scaled(int(s.mapWidth * scale), int(s.mapHeight * scale));
++        topDown = topDown.convertToFormat(QImage::Format_ARGB32);
++        {
++            QPainter painter(&topDown);
++            painter.setRenderHint(QPainter::Antialiasing);
++            if (withObjects)
++            {
++                drawObjects(painter, s, scale);
++            }
++            if (withPositions)
++            {
++                QFont font = painter.font();
++                font.setPixelSize(int(std::max(s.mapWidth, s.mapHeight) * scale / 12));
++                font.setBold(true);
++                painter.setFont(font);
++                const double r = std::max(s.mapWidth, s.mapHeight) * scale / 30.0;
++                for (const auto& sp : startPositions(s))
++                {
++                    QPointF c = sp.second * scale;
++                    painter.setPen(QPen(Qt::black, r / 4));
++                    painter.setBrush(QColor(playerColour(s, sp.first)));
++                    painter.drawEllipse(c, r, r);
++                }
++            }
++        }
++        return diamond(topDown, size);
++    }
++
++    QImage missionPicture(const aoe::ScenarioBitmap& bmp)
++    {
++        QImage img(int(bmp.width), int(bmp.height), QImage::Format_RGB32);
++        for (std::uint32_t y = 0; y < bmp.height; ++y)
++        {
++            for (std::uint32_t x = 0; x < bmp.width; ++x)
++            {
++                img.setPixel(int(x), int(y), bmp.palette[bmp.at(x, y)]);
++            }
++        }
++        return img;
++    }
++
++    void saveImage(const QString& dir, const QString& type, const QString& name, const QImage& img)
++    {
++        QDir d(dir + "/" + type);
++        if (!d.exists()) d.mkpath(".");
++        const QString path = d.filePath(name + ".png");
++        LOG_DEBUG("saving " << path.toStdString());
++        img.save(path);
++    }
++
++    QString positionsText(const aoe::Scenario& s)
++    {
++        QString out;
++        for (const auto& sp : startPositions(s))
++        {
++            // player number (1-based), x and y normalised to 0..1 of the map (C locale)
++            out += QString("%1 %2 %3\n").arg(sp.first + 1)
++                .arg(QString::number(sp.second.x() / s.mapWidth, 'f', 5))
++                .arg(QString::number(sp.second.y() / s.mapHeight, 'f', 5));
++        }
++        return out;
++    }
++
++    QStringList findScenarioFiles(const QString& path)
++    {
++        QFileInfo info(path);
++        if (info.isFile())
++        {
++            return { info.absoluteFilePath() };
++        }
++        QStringList out;
++        QDir dir(path);
++        for (const QFileInfo& f : dir.entryInfoList({ "*.scn", "*.scx" }, QDir::Files, QDir::Name | QDir::IgnoreCase))
++        {
++            out.append(f.absoluteFilePath());
++        }
++        return out;
++    }
++
++    // <gamepath>/Scenario, or ../Scenario for AoC's age2_x1 folder. Case-insensitive.
++    QString scenarioDir(const QString& gamePath)
++    {
++        for (const QString& base : { gamePath, gamePath + "/.." })
++        {
++            QDir dir(base);
++            for (const QString& entry : dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
++            {
++                if (entry.compare("scenario", Qt::CaseInsensitive) == 0)
++                {
++                    return QDir::cleanPath(dir.filePath(entry));
++                }
++            }
++        }
++        return QString();
++    }
++
++    bool nameMatches(const QString& baseName, const QString& filter)
++    {
++        if (filter.isEmpty()) return true;
++        if (filter.endsWith('$')) return baseName.compare(filter.left(filter.size() - 1), Qt::CaseInsensitive) == 0;
++        return baseName.startsWith(filter, Qt::CaseInsensitive);
++    }
++}
++
++int main(int argc, char* argv[])
++{
++    for (int i = 0; i < argc; ++i)
++    {
++        if (std::string(argv[i]) == "--verbose") VERBOSE = true;
++    }
++
++    QGuiApplication app(argc, argv);
++    QGuiApplication::setApplicationName("scntool");
++
++    QCommandLineParser parser;
++    parser.setApplicationDescription("List Age of Empires scenarios (.scn/.scx) and draw minimap previews");
++    parser.addHelpOption();
++    parser.addPositionalArgument("paths", "Scenario files or folders (in addition to --gamepath).", "[paths...]");
++    parser.addOption(QCommandLineOption("gamepath", "Game folder; scenarios are read from its Scenario folder.", "gamepath"));
++    parser.addOption(QCommandLineOption("mapname", "Scenario names to match (starts with; end with $ for an exact match).", "mapname", ""));
++    parser.addOption(QCommandLineOption("hash", "Calculate a CRC32 of each scenario file."));
++    parser.addOption(QCommandLineOption("json", "Write one JSON object per scenario instead of delimited text."));
++    parser.addOption(QCommandLineOption("thumb", "Write preview images into this folder.", "thumb", "./"));
++    parser.addOption(QCommandLineOption("thumbtypes", "Comma separated preview types: mini, positions, objects, mission, positions-coords.", "thumbtypes", "mini,positions,mission"));
++    parser.addOption(QCommandLineOption("thumbsize", "Width of the minimap previews in pixels.", "thumbsize", "375"));
++    parser.addOption(QCommandLineOption("verbose", "Print debugging information to stderr."));
++    parser.process(app);
++
++    QStringList files;
++    if (parser.isSet("gamepath"))
++    {
++        const QString dir = scenarioDir(parser.value("gamepath"));
++        LOG_DEBUG("scenario dir: " << dir.toStdString());
++        if (!dir.isEmpty()) files += findScenarioFiles(dir);
++    }
++    for (const QString& p : parser.positionalArguments())
++    {
++        files += findScenarioFiles(p);
++    }
++
++    NSWFL::Hashing::CRC32 crc32;
++    crc32.Initialize();
++    const QString mapName = parser.value("mapname");
++    const bool doHash = parser.isSet("hash");
++    const QStringList thumbTypes = parser.value("thumbtypes").split(',', Qt::SkipEmptyParts);
++    const int thumbSize = parser.value("thumbsize").toInt();
++
++    int failures = 0;
++    for (const QString& path : files)
++    {
++        QFileInfo info(path);
++        if (!nameMatches(info.completeBaseName(), mapName))
++        {
++            continue;
++        }
++
++        LOG_DEBUG("--- " << path.toStdString());
++        std::ifstream ifs(path.toStdString(), std::ios::binary);
++        std::string bytes((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
++
++        aoe::Scenario s;
++        try
++        {
++            s = aoe::readScenario(bytes);
++        }
++        catch (const std::exception& e)
++        {
++            ++failures;
++            std::cerr << info.fileName().toStdString() << ": " << e.what() << std::endl;
++            continue;
++        }
++
++        const std::uint32_t crc = doHash ? crc32.FullCRC(reinterpret_cast<const unsigned char*>(bytes.data()), bytes.size()) : 0u;
++        const QString name = info.completeBaseName();
++        const QString description = fromCp1252(s.description.empty() ? s.headerDescription : s.description);
++        const QString size = QString("%1x%2").arg(s.mapWidth).arg(s.mapHeight);
++        const int numPlayers = s.numActivePlayers();
++
++        if (parser.isSet("json"))
++        {
++            QJsonObject o;
++            o["name"] = name;
++            o["file"] = info.fileName();
++            if (doHash) o["crc"] = QString("%1").arg(crc, 8, 16, QChar('0'));
++            o["game"] = QString::fromStdString(gameOf(s, info));
++            o["format_version"] = QString::fromStdString(s.formatVersion);
++            o["data_version"] = QString::number(s.dataVersion, 'f', 2);
++            o["header_version"] = int(s.headerVersion);
++            o["timestamp"] = qint64(s.timestamp);
++            o["description"] = description;
++            o["width"] = int(s.mapWidth);
++            o["height"] = int(s.mapHeight);
++            o["players"] = numPlayers;
++            if (s.mapType >= 0) o["map_type"] = s.mapType;
++            QJsonArray players;
++            for (int n = 0; n < 16; ++n)
++            {
++                const auto& p = s.players[n];
++                if (!p.active) continue;
++                QJsonObject po;
++                po["number"] = n + 1;
++                po["name"] = fromCp1252(p.name);
++                po["civilization"] = p.civilization;
++                po["human"] = p.playerType != 0;   // 1 = human-playable slot, 0 = computer only
++                po["objects"] = int(p.objects.size());
++                players.append(po);
++            }
++            o["player_list"] = players;
++            std::cout << QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString() << std::endl;
++        }
++        else
++        {
++            const char US = '\x1f';
++            QString desc = description;
++            desc.replace('\n', ' ').replace('\r', ' ');
++            std::cout << name.toStdString()
++                << US << info.fileName().toStdString()
++                << US << std::hex << std::setw(8) << std::setfill('0') << crc << std::dec
++                << US << desc.toStdString()
++                << US << size.toStdString()
++                << US << numPlayers
++                << US << gameOf(s, info)
++                << US << s.formatVersion
++                << US << QString::number(s.dataVersion, 'f', 2).toStdString()
++                << '\n';
++        }
++
++        if (parser.isSet("thumb"))
++        {
++            const QString dir = parser.value("thumb");
++            try
++            {
++                if (thumbTypes.contains("mini"))
++                    saveImage(dir, "mini", name, mini(s, thumbSize, false, false));
++                if (thumbTypes.contains("objects"))
++                    saveImage(dir, "objects", name, mini(s, thumbSize, false, true));
++                if (thumbTypes.contains("positions"))
++                    saveImage(dir, "positions", name, mini(s, thumbSize, true, true));
++                if (thumbTypes.contains("mission") && !s.missionPicture.empty())
++                    saveImage(dir, "mission", name, missionPicture(s.missionPicture));
++                if (thumbTypes.contains("positions-coords"))
++                {
++                    QDir d(dir + "/positions-coords");
++                    if (!d.exists()) d.mkpath(".");
++                    QFile f(d.filePath(name + ".txt"));
++                    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
++                    {
++                        f.write(positionsText(s).toUtf8());
++                    }
++                }
++            }
++            catch (const std::exception& e)
++            {
++                std::cerr << info.fileName().toStdString() << ": preview failed: " << e.what() << std::endl;
++            }
++        }
++    }
++    return failures == 0 ? 0 : 1;
++}
+diff --git a/docs/scenario-format.md b/docs/scenario-format.md
+new file mode 100644
+index 0000000..92baa29
+--- /dev/null
++++ b/docs/scenario-format.md
+@@ -0,0 +1,116 @@
++# Age of Empires scenario files (.scn / .scx)
++
++Notes for `libs/aoe` and `scntool`. The Genie engine games all share one scenario
++format that grew over time:
++
++| Game | Extension | Format version (first 4 bytes) | Data version (`RGE_Scen`) |
++|---|---|---|---|
++| AoE trial / beta | .scn | `1.07` | 1.06 |
++| Age of Empires | .scn | `1.10`, `1.11` | 1.15 |
++| Rise of Rome | .scx (can also load .scn) | `1.11` | 1.15 |
++| Age of Kings | .scn | `1.18`, `1.19`, `1.20` | 1.20 |
++| The Conquerors | .scx | `1.21` | 1.22 |
++| AoC HD / Userpatch-era tools | .scx / .scx2 | `1.21`–`1.26` | 1.24–1.26 |
++| AoE DE / AoE2 DE | .aoescn / .aoe2scenario | `1.3x`+ | 1.3x+ |
++
++AoE and RoR write the same versions, so the only reliable "needs RoR" signals are the
++.scx extension or a RoR-only unit placed in the scenario (camel rider 338, slinger 347,
++fire galley 360, ...). Measured on the sample files in genie-rs: every AoE/RoR file was
++format 1.10/1.11 and data 1.15.
++
++All numbers are little-endian. Strings are Windows-1252, usually prefixed by a u16
++length (`str16`), not always NUL-terminated.
++
++## 1. Uncompressed header
++
++```
++char[4]  format version          "1.11"
++u32      header length           bytes that follow, up to the compressed body
++u32      header version          1 for 1.07, 2 for AoE/AoK/AoC, 3+ for HD, 5+ for DE
++u32      timestamp               (header v2+) unix time of last save
++u32+str  description             u32 length + bytes (HD "3.13": 0x0A60 sig + u16 len)
++u32      has single-player victory
++u32      active player count
++...      HD DLC options / DE author name (skip using header length)
++```
++
++This is enough to list a scenario cheaply (`readScenario(bytes, /*headerOnly*/ true)`).
++
++## 2. Compressed body
++
++Everything after the header is one raw DEFLATE stream (zlib `inflateInit2(-15)`, no
++zlib header). Inside, in order:
++
++1. `i32 next object id`
++2. **RGE_Scen** (`f32 data version`, then):
++   - v>1.13: 16 × 256-byte player names; v>1.16: 16 × u32 name string ids;
++     v>1.13: 16 × (active, player type, civ, posture) i32s
++   - v≥1.07: u8 conquest victory; `i16, i16, f32` empty timeline; v≥1.28: 16 × u32 civ lock
++   - `str16` original file name; v≥1.16: 5 × u32 string ids; v≥1.22: 1 more
++   - `str16` description; v≥1.11: hints, victory, loss, history; v≥1.22: scout
++   - 3 × `str16` cinematics (pregame, victory, loss); v≥1.09: `str16` mission bitmap name
++   - v≥1.10: **mission picture**: u32 own-memory, u32 width, u32 height, u16 orientation,
++     then if non-empty a 40-byte BITMAPINFOHEADER, 256 RGBQUAD palette and
++     `height × align4(width)` bytes of bottom-up 8-bit pixels. This is the briefing
++     picture shown before the scenario; scntool saves it as `mission/<name>.png`.
++   - 16 × `str16` build lists, 16 × `str16` city plans, v≥1.08: 16 × `str16` AI rules
++   - 16 × (u32 build-list len, u32 city-plan len, v≥1.08 u32 AI len, then the file bodies)
++   - v≥1.20: 16 × i8 AI rule types; v≥1.02: `-99` separator
++3. **TribeScen**
++   - v≤1.13 (AoE/RoR): 16 × 256-byte names, then 16 × (active, gold, wood, food, stone,
++     player type, civ, posture); later versions: 16 × (gold, wood, food, stone,
++     v≥1.17 ore, goods, v≥1.24 colour). `-99`.
++   - victory: 6 i32 global victory, i32 all-flag, v≥1.13 3 × i32 (mp type, score, time)
++   - 16 × 16 i32 diplomacy; 16 × 12 × 15 i32 legacy per-player victory conditions; `-99`
++   - 16 i32 allied victory; v≥1.24 4 × i8 team settings
++   - disabled techs/units/buildings (v>1.03 AoE: 16 × 20 techs; v≥1.18: counts + 30/30/20-or-30
++     slots each; v≥1.28: exact counts)
++   - v>1.04 combat mode; v≥1.12 naval mode, all techs; v>1.05 16 × starting age; `-99`
++   - v≥1.19 camera x, y; v≥1.21 map type (AoC random-map id, -1/-2 = none)
++   - DE extras (base priorities, water definition, colour mood, ...)
++4. **Map**: either `u32 width, u32 height` or (DE) `0xDEADF00D, u32 version,
++   [u8 no-waves], u32 width, u32 height`. Then `height × width` tiles of
++   `u8 terrain, i8 elevation, i8 zone` (+4 bytes in DE). Tile for object position
++   (x, y) is `tiles[y * width + x]` (checked: trees sit on forest terrain this way).
++5. **Players**: `u32 count` (8 players + gaia = 9), then `count-1` × resource floats
++   (food, wood, gold, stone; +ore, goods for AoK; +population for AoC).
++6. **Objects**: for each of `count` players, gaia first: `u32 n`, then n ×
++   `f32 x, f32 y, f32 z, i32 id, u16 unit type, u8 state, f32 angle`, plus
++   `i16 frame` from format 1.15 and `i32 garrisoned-in` from 1.13. (DE 1.36+ puts the
++   per-player scenario data before the objects; scntool doesn't read DE objects.)
++7. Per-player scenario data (names, camera, colours), then from AoK on triggers and AI
++   info. scntool stops before these.
++
++Player type in RGE_Scen/TribeScen is 1 for a slot a human can take and 0 for
++computer-only. Town Center is unit 109 in both AoE and AoK; scntool uses each active
++player's first Town Center (else the centre of its objects) as its start position.
++
++## What the toolbox does with it
++
++`scntool` (apps/scntool) mirrors maptool's interface:
++
++```
++scntool --gamepath "C:/Games/Age of Empires" --hash --thumb previews/
++scntool --json path/to/Scenario/
++```
++
++Text output is one line per scenario, fields separated by 0x1f:
++name, file, crc32, description, WxH, players, game (aoe/ror/aok/aoc/hd), format, data version.
++`--thumbtypes mini,objects,positions,mission,positions-coords` picks previews: a diamond
++minimap (terrain only, with placed objects, or with numbered start positions), the
++embedded mission picture, and a `positions-coords/<name>.txt` side-car with
++`player x y` normalised to 0..1, like maptool's.
++
++Terrain colours are approximations hard-coded per game; reading the real minimap
++colours from `empires.dat` would make them exact.
++
++## Sources
++
++- [SiegeEngineers/genie-rs](https://github.com/SiegeEngineers/genie-rs), crate
++  `genie-scx`: reader/writer that round-trips AoE1, RoR, AoK, AoC, HD and DE files and has
++  sample scenarios in `crates/genie-scx/test/scenarios`. The layout above follows it.
++- [KSneijders/AoE2ScenarioParser](https://github.com/KSneijders/AoE2ScenarioParser):
++  AoE2 DE only, but documents many fields.
++- [coderbot16/scn wiki](https://github.com/coderbot16/scn/wiki): DE1/DE2 format notes.
++- [openage RoR converter](https://github.com/SFTtech/openage/blob/master/openage/convert/value_object/conversion/ror/internal_nyan_names.py):
++  AoE1/RoR terrain and unit ids used for the colours and Town Center id.
+diff --git a/libs/aoe/AoeScenario.cpp b/libs/aoe/AoeScenario.cpp
+new file mode 100644
+index 0000000..d7232cd
+--- /dev/null
++++ b/libs/aoe/AoeScenario.cpp
+@@ -0,0 +1,467 @@
++#include "AoeScenario.h"
++
++#include <algorithm>
++#include <cstring>
++#include <zlib.h>
++
++namespace aoe
++{
++    namespace
++    {
++        // Little-endian cursor over a byte buffer with bounds checks.
++        class Reader
++        {
++        public:
++            Reader(const std::uint8_t* data, std::size_t size) : m_data(data), m_size(size) {}
++
++            std::size_t pos() const { return m_pos; }
++            std::size_t remaining() const { return m_size - m_pos; }
++
++            const std::uint8_t* take(std::size_t n)
++            {
++                if (n > remaining())
++                {
++                    throw ScenarioError("unexpected end of data at offset " + std::to_string(m_pos)
++                        + " reading " + std::to_string(n) + " bytes");
++                }
++                const std::uint8_t* p = m_data + m_pos;
++                m_pos += n;
++                return p;
++            }
++            void skip(std::size_t n) { take(n); }
++
++            std::uint8_t u8() { return *take(1); }
++            std::int8_t i8() { return static_cast<std::int8_t>(u8()); }
++            std::uint16_t u16()
++            {
++                const std::uint8_t* p = take(2);
++                return static_cast<std::uint16_t>(p[0] | (p[1] << 8));
++            }
++            std::int16_t i16() { return static_cast<std::int16_t>(u16()); }
++            std::uint32_t u32()
++            {
++                const std::uint8_t* p = take(4);
++                return std::uint32_t(p[0]) | (std::uint32_t(p[1]) << 8) | (std::uint32_t(p[2]) << 16) | (std::uint32_t(p[3]) << 24);
++            }
++            std::int32_t i32() { return static_cast<std::int32_t>(u32()); }
++            float f32()
++            {
++                std::uint32_t bits = u32();
++                float f;
++                std::memcpy(&f, &bits, sizeof f);
++                return f;
++            }
++
++            // Fixed-size, optionally NUL-terminated string (Windows-1252, returned as raw bytes).
++            std::string str(std::size_t length)
++            {
++                const char* p = reinterpret_cast<const char*>(take(length));
++                std::size_t n = 0;
++                while (n < length && p[n] != '\0') ++n;
++                return std::string(p, n);
++            }
++            std::string str16()
++            {
++                std::uint16_t len = u16();
++                return len == 0xffff ? std::string() : str(len);
++            }
++            std::string str32()
++            {
++                std::uint32_t len = u32();
++                return len == 0xffffffffu ? std::string() : str(len);
++            }
++            // HD Edition "1.13" style: 0x0A60 signature, u16 length, bytes.
++            std::string strHd()
++            {
++                if (u16() != 0x0a60)
++                {
++                    throw ScenarioError("bad HD string signature");
++                }
++                return str(u16());
++            }
++
++        private:
++            const std::uint8_t* m_data;
++            std::size_t m_size;
++            std::size_t m_pos = 0;
++        };
++
++        std::string inflateRaw(const std::uint8_t* data, std::size_t size)
++        {
++            z_stream zs;
++            std::memset(&zs, 0, sizeof zs);
++            if (inflateInit2(&zs, -MAX_WBITS) != Z_OK)
++            {
++                throw ScenarioError("inflateInit2 failed");
++            }
++            zs.next_in = const_cast<Bytef*>(data);
++            zs.avail_in = static_cast<uInt>(size);
++
++            std::string out;
++            char buffer[64 * 1024];
++            int rc;
++            do
++            {
++                zs.next_out = reinterpret_cast<Bytef*>(buffer);
++                zs.avail_out = sizeof buffer;
++                rc = inflate(&zs, Z_NO_FLUSH);
++                if (rc != Z_OK && rc != Z_STREAM_END)
++                {
++                    inflateEnd(&zs);
++                    throw ScenarioError(std::string("inflate failed: ") + (zs.msg ? zs.msg : std::to_string(rc)));
++                }
++                out.append(buffer, sizeof buffer - zs.avail_out);
++                if (out.size() > 256u * 1024u * 1024u)
++                {
++                    inflateEnd(&zs);
++                    throw ScenarioError("decompressed scenario too large");
++                }
++            } while (rc != Z_STREAM_END && (zs.avail_in > 0 || zs.avail_out == 0));
++            inflateEnd(&zs);
++            return out;
++        }
++
++        // genie-scx SCXVersion::to_player_version: layout of the per-player resource block.
++        float playerDataVersion(const std::string& format)
++        {
++            if (format == "1.07") return 1.07f;
++            if (format == "1.09" || format == "1.10" || format == "1.11") return 1.11f;
++            if (format == "1.12" || format == "1.13" || format == "1.14" || format == "1.15" || format == "1.16") return 1.12f;
++            if (format == "1.18" || format == "1.19") return 1.13f;
++            if (format == "1.20" || format == "1.21" || format == "1.32" || format == "1.36" || format == "1.37") return 1.14f;
++            return 0.0f;
++        }
++
++        void readHeader(Reader& r, Scenario& s)
++        {
++            const std::uint32_t headerSize = r.u32();
++            const std::size_t headerStart = r.pos();
++            s.headerVersion = r.u32();
++            if (s.headerVersion >= 2)
++            {
++                s.timestamp = r.u32();
++            }
++            s.headerDescription = s.formatVersion == "3.13" ? r.strHd() : r.str32();
++            r.u32();    // any single-player victory condition
++            s.activePlayerCount = r.u32();
++            // Skip HD DLC options / DE author etc.: headerSize tells us where the body starts.
++            const std::size_t consumed = r.pos() - headerStart;
++            if (headerSize < consumed)
++            {
++                throw ScenarioError("header size " + std::to_string(headerSize) + " smaller than its contents");
++            }
++            r.skip(headerSize - consumed);
++        }
++
++        void readBitmap(Reader& r, ScenarioBitmap& bmp)
++        {
++            r.u32();                    // own_memory
++            const std::uint32_t width = r.u32();
++            const std::uint32_t height = r.u32();
++            r.u16();                    // orientation
++            if (width == 0 || height == 0)
++            {
++                return;
++            }
++            if (width > 4096 || height > 4096)
++            {
++                throw ScenarioError("unreasonable mission bitmap size");
++            }
++            r.skip(40);                 // BITMAPINFOHEADER
++            for (std::uint32_t& c : bmp.palette)
++            {
++                // RGBQUAD: blue, green, red, reserved
++                const std::uint8_t* q = r.take(4);
++                c = 0xff000000u | (std::uint32_t(q[2]) << 16) | (std::uint32_t(q[1]) << 8) | q[0];
++            }
++            const std::size_t n = std::size_t(height) * ((width + 3u) & ~3u);
++            const std::uint8_t* p = r.take(n);
++            bmp.pixels.assign(p, p + n);
++            bmp.width = width;
++            bmp.height = height;
++        }
++
++        void expectSeparator(Reader& r)
++        {
++            const std::int32_t sep = r.i32();
++            if (sep != -99)
++            {
++                throw ScenarioError("expected -99 separator at offset " + std::to_string(r.pos() - 4) + ", got " + std::to_string(sep));
++            }
++        }
++
++        void readPlayerProps(Reader& r, ScenarioPlayer& p)
++        {
++            // active, then (TribeScen <= 1.13 only: resources), type, civ, posture
++            p.playerType = r.i32();
++            p.civilization = r.i32();
++            r.i32();    // posture
++        }
++
++        void readStartResources(Reader& r, ScenarioPlayer& p, float v)
++        {
++            p.startResources[0] = r.i32();  // gold
++            p.startResources[1] = r.i32();  // wood
++            p.startResources[2] = r.i32();  // food
++            p.startResources[3] = r.i32();  // stone
++            if (v >= 1.17f) { r.i32(); r.i32(); }  // ore, goods
++            if (v >= 1.24f) { r.i32(); }           // player colour
++        }
++
++        // RGE_Scen + TribeScen, i.e. everything before the map (genie-scx format.rs).
++        void readScenarioData(Reader& r, Scenario& s)
++        {
++            const float v = s.dataVersion = r.f32();
++
++            if (v > 1.13f)
++            {
++                for (auto& p : s.players) p.name = r.str(256);
++            }
++            if (v > 1.16f)
++            {
++                for (int i = 0; i < 16; ++i) r.u32();   // player name string-table ids
++            }
++            if (v > 1.13f)
++            {
++                for (auto& p : s.players)
++                {
++                    p.active = r.i32() != 0;
++                    readPlayerProps(r, p);
++                }
++            }
++            if (v >= 1.07f)
++            {
++                r.u8();     // conquest victory
++            }
++            r.i16(); r.i16(); r.f32();  // RGE_Timeline (always empty)
++            if (v >= 1.28f)
++            {
++                r.skip(16 * 4);         // civ lock
++            }
++
++            s.fileName = r.str16();
++            if (v >= 1.16f) r.skip(5 * 4);  // string-table ids for description, hints, win, loss, history
++            if (v >= 1.22f) r.skip(4);      // scout string-table id
++            s.description = r.str16();
++            if (v >= 1.11f)
++            {
++                s.hints = r.str16();
++                s.victoryText = r.str16();
++                s.lossText = r.str16();
++                s.historyText = r.str16();
++            }
++            if (v >= 1.22f) r.str16();      // scout
++            r.str16(); r.str16(); r.str16(); // pregame, victory, loss cinematics
++            if (v >= 1.09f) s.missionBitmapName = r.str16();
++            if (v >= 1.10f) readBitmap(r, s.missionPicture);
++
++            for (int i = 0; i < 16; ++i) r.str16();          // build list names
++            for (int i = 0; i < 16; ++i) r.str16();          // city plan names
++            if (v >= 1.08f) for (int i = 0; i < 16; ++i) r.str16();  // AI rule names
++            for (int i = 0; i < 16; ++i)
++            {
++                const std::uint32_t buildList = r.u32();
++                const std::uint32_t cityPlan = r.u32();
++                const std::uint32_t aiRules = v >= 1.08f ? r.u32() : 0u;
++                r.skip(buildList);
++                r.skip(cityPlan);
++                r.skip(aiRules);
++            }
++            if (v >= 1.20f) r.skip(16);     // AI rule types
++            if (v >= 1.02f) expectSeparator(r);
++
++            // ---- TribeScen ----
++            if (v <= 1.13f)
++            {
++                for (auto& p : s.players) p.name = r.str(256);
++                for (auto& p : s.players)
++                {
++                    p.active = r.i32() != 0;
++                    readStartResources(r, p, v);
++                    readPlayerProps(r, p);
++                }
++            }
++            else
++            {
++                for (auto& p : s.players) readStartResources(r, p, v);
++            }
++            if (v >= 1.02f) expectSeparator(r);
++
++            r.skip(6 * 4);              // VictoryInfo
++            r.i32();                    // all-conditions flag
++            if (v >= 1.13f) r.skip(3 * 4);  // mp victory type, score, time
++            r.skip(16 * 16 * 4);        // diplomacy
++            r.skip(16 * 12 * 15 * 4);   // legacy victory info (12 per player, 15 dwords each)
++            if (v >= 1.02f) expectSeparator(r);
++            r.skip(16 * 4);             // allied victory
++            if (v >= 1.24f) r.skip(4);  // teams locked, can change, random start, max teams
++            else if (v > 1.2299f && v < 1.2301f) r.skip(4);
++
++            if (v >= 1.28f)
++            {
++                for (int kind = 0; kind < 3; ++kind)
++                {
++                    std::array<std::int32_t, 16> counts;
++                    for (auto& c : counts) c = r.i32();
++                    for (auto c : counts) r.skip(std::size_t(std::max(c, 0)) * 4);
++                }
++            }
++            else if (v >= 1.18f)
++            {
++                r.skip(16 * 4 + 16 * 30 * 4);   // techs
++                r.skip(16 * 4 + 16 * 30 * 4);   // units
++                r.skip(16 * 4 + 16 * (v >= 1.25f ? 30 : 20) * 4); // buildings
++            }
++            else if (v > 1.03f)
++            {
++                r.skip(16 * 20 * 4);            // disabled techs
++            }
++
++            if (v > 1.04f) r.i32();             // combat mode
++            if (v >= 1.12f) { r.i32(); r.i32(); }  // naval mode, all techs
++            if (v > 1.05f) r.skip(16 * 4);      // starting ages
++            if (v >= 1.02f) expectSeparator(r);
++            if (v >= 1.19f) r.skip(8);          // camera view
++            if (v >= 1.21f)
++            {
++                s.mapType = r.i32();
++                if (s.mapType < 0) s.mapType = -1;
++            }
++            if (v >= 1.24f) r.skip(16);         // base priorities
++            if (v >= 1.35f) r.u32();            // trigger count
++            if (v >= 1.30f) { r.u16(); r.str16(); }  // water definition
++            if (v >= 1.32f) { r.u16(); r.str16(); }  // colour mood
++            if (v >= 1.36f) r.u8();
++            if (v >= 1.37f) r.u8();
++        }
++
++        void readMap(Reader& r, Scenario& s)
++        {
++            std::uint32_t mapVersion = 0;
++            std::uint32_t first = r.u32();
++            if (first == 0xdeadf00du)
++            {
++                mapVersion = r.u32();
++                if (mapVersion >= 2) r.u8();    // no-waves flag
++                s.mapWidth = r.u32();
++            }
++            else
++            {
++                s.mapWidth = first;
++            }
++            s.mapHeight = r.u32();
++            if (s.mapWidth == 0 || s.mapHeight == 0 || s.mapWidth > 500 || s.mapHeight > 500)
++            {
++                throw ScenarioError("unexpected map size " + std::to_string(s.mapWidth) + "x" + std::to_string(s.mapHeight));
++            }
++            s.tiles.resize(std::size_t(s.mapWidth) * s.mapHeight);
++            for (auto& t : s.tiles)
++            {
++                t.terrain = r.u8();
++                t.elevation = r.i8();
++                r.i8();                         // zone
++                if (mapVersion >= 1) r.skip(4); // DE2 mask type + layered terrain
++            }
++        }
++
++        void readObjects(Reader& r, Scenario& s, float playerVersion)
++        {
++            const std::uint32_t numPlayers = r.u32();  // including gaia
++            if (numPlayers == 0 || numPlayers > 17)
++            {
++                throw ScenarioError("unexpected player count " + std::to_string(numPlayers));
++            }
++            for (std::uint32_t i = 1; i < numPlayers; ++i)
++            {
++                // WorldPlayerData: current resources as floats
++                if (playerVersion > 1.06f) r.skip(4 * 4);
++                if (playerVersion > 1.12f) r.skip(2 * 4);
++                if (playerVersion >= 1.14f) r.skip(4);
++            }
++
++            const bool scenarioPlayersFirst = s.formatVersion >= "1.36";
++            if (scenarioPlayersFirst)
++            {
++                return;     // DE2 puts the variable-length player block first; objects not supported
++            }
++
++            for (std::uint32_t player = 0; player < numPlayers; ++player)
++            {
++                const std::uint32_t count = r.u32();
++                if (count > 1000000u)
++                {
++                    throw ScenarioError("unexpected object count");
++                }
++                std::vector<ScenarioObject>& objects = player == 0 ? s.gaiaObjects : s.players[player - 1].objects;
++                objects.reserve(count);
++                for (std::uint32_t n = 0; n < count; ++n)
++                {
++                    ScenarioObject o;
++                    o.x = r.f32();
++                    o.y = r.f32();
++                    o.z = r.f32();
++                    o.id = r.i32();
++                    o.type = r.u16();
++                    o.state = r.u8();
++                    o.angle = r.f32();
++                    if (s.formatVersion >= "1.15") r.i16();     // frame
++                    if (s.formatVersion >= "1.13") r.i32();     // garrisoned in
++                    objects.push_back(o);
++                }
++            }
++            s.objectsParsed = true;
++        }
++    }
++
++    int Scenario::numActivePlayers() const
++    {
++        int n = 0;
++        for (const auto& p : players)
++        {
++            if (p.active) ++n;
++        }
++        return n;
++    }
++
++    std::string Scenario::game() const
++    {
++        if (formatVersion == "1.07") return "aoe";      // AoE1 beta/trial
++        if (formatVersion == "1.10" || formatVersion == "1.11")
++        {
++            return "aoe";   // AoE and RoR both write 1.11 / 1.15; RoR saves as .scx
++        }
++        if (formatVersion == "1.18" || formatVersion == "1.19" || formatVersion == "1.20") return "aok";
++        if (formatVersion == "1.21") return headerVersion >= 3 || dataVersion > 1.225f ? "hd" : "aoc";
++        if (formatVersion == "1.22" || formatVersion == "1.23" || formatVersion == "1.24" || formatVersion == "1.25" || formatVersion == "1.26") return "hd";
++        if (formatVersion >= "1.30" && formatVersion < "2") return "de";
++        return "";
++    }
++
++    Scenario readScenario(const std::string& fileBytes, bool headerOnly)
++    {
++        Reader r(reinterpret_cast<const std::uint8_t*>(fileBytes.data()), fileBytes.size());
++        Scenario s;
++        s.formatVersion = r.str(4);
++        const float playerVersion = playerDataVersion(s.formatVersion);
++        if (playerVersion == 0.0f && s.formatVersion != "3.13")
++        {
++            throw ScenarioError("unsupported scenario format version '" + s.formatVersion + "'");
++        }
++        readHeader(r, s);
++        if (headerOnly)
++        {
++            return s;
++        }
++
++        const std::string body = inflateRaw(reinterpret_cast<const std::uint8_t*>(fileBytes.data()) + r.pos(), r.remaining());
++        Reader b(reinterpret_cast<const std::uint8_t*>(body.data()), body.size());
++        s.nextObjectId = b.i32();
++        readScenarioData(b, s);
++        readMap(b, s);
++        if (playerVersion != 0.0f)
++        {
++            readObjects(b, s, playerVersion);
++        }
++        return s;
++    }
++}
+diff --git a/libs/aoe/AoeScenario.h b/libs/aoe/AoeScenario.h
+new file mode 100644
+index 0000000..db2a920
+--- /dev/null
++++ b/libs/aoe/AoeScenario.h
+@@ -0,0 +1,108 @@
++#pragma once
++
++// Reader for Age of Empires / Rise of Rome (.scn/.scx) and Age of Kings /
++// Conquerors (.scn/.scx) scenario files.
++//
++// Layout follows SiegeEngineers/genie-rs (crates/genie-scx), which round-trips
++// AoE1, RoR, AoK, AoC, HD and DE scenarios. See docs/scenario-format.md.
++//
++// The reader stops after the map and placed objects: triggers, AI files and the
++// rest are not needed for listing scenarios or drawing a preview.
++
++#include <array>
++#include <cstdint>
++#include <stdexcept>
++#include <string>
++#include <vector>
++
++namespace aoe
++{
++    struct ScenarioError : std::runtime_error
++    {
++        using std::runtime_error::runtime_error;
++    };
++
++    struct ScenarioTile
++    {
++        std::uint8_t terrain = 0;
++        std::int8_t elevation = 0;
++    };
++
++    struct ScenarioObject
++    {
++        float x = 0.0f;     // tile column
++        float y = 0.0f;     // tile row
++        float z = 0.0f;
++        std::int32_t id = -1;
++        std::uint16_t type = 0;  // unit id in empires.dat
++        std::uint8_t state = 0;
++        float angle = 0.0f;
++    };
++
++    struct ScenarioPlayer
++    {
++        std::string name;
++        bool active = false;
++        std::int32_t playerType = 0;   // 1 = can be played by a human, 0 = computer only
++        std::int32_t civilization = 0;
++        std::array<std::int32_t, 4> startResources{ 0, 0, 0, 0 }; // gold, wood, food, stone
++        std::vector<ScenarioObject> objects;
++    };
++
++    struct ScenarioBitmap
++    {
++        // 8-bit paletted, bottom-up DIB rows padded to 4 bytes, as stored in the file.
++        std::uint32_t width = 0;
++        std::uint32_t height = 0;
++        std::array<std::uint32_t, 256> palette{};  // 0xAARRGGBB, alpha forced to 0xff
++        std::vector<std::uint8_t> pixels;
++
++        bool empty() const { return width == 0 || height == 0; }
++        std::uint8_t at(std::uint32_t x, std::uint32_t y) const
++        {
++            const std::uint32_t stride = (width + 3u) & ~3u;
++            return pixels[(height - 1u - y) * stride + x];
++        }
++    };
++
++    struct Scenario
++    {
++        // --- uncompressed header ---
++        std::string formatVersion;          // "1.10", "1.11" (AoE/RoR), "1.18"/"1.21" (AoK/AoC), ...
++        std::uint32_t headerVersion = 0;
++        std::uint32_t timestamp = 0;        // unix time of last save, header v2+
++        std::string headerDescription;      // copy of the description shown in the scenario list
++        std::uint32_t activePlayerCount = 0;
++
++        // --- compressed body ---
++        std::int32_t nextObjectId = 0;
++        float dataVersion = 0.0f;           // RGE_Scen version, e.g. 1.15 for RoR, 1.22 for AoC
++        std::string fileName;               // file name the editor saved it under
++        std::string description;
++        std::string hints;
++        std::string victoryText;
++        std::string lossText;
++        std::string historyText;
++        std::string missionBitmapName;
++        ScenarioBitmap missionPicture;      // briefing picture embedded by the editor (v1.10+)
++        std::array<ScenarioPlayer, 16> players;
++
++        std::int32_t mapType = -1;          // AoC only (1.21+); -1 if a custom map
++        std::uint32_t mapWidth = 0;
++        std::uint32_t mapHeight = 0;
++        std::vector<ScenarioTile> tiles;    // row-major: tiles[row * mapWidth + column]
++
++        std::vector<ScenarioObject> gaiaObjects;
++        bool objectsParsed = false;
++
++        // Number of players flagged active in the scenario data.
++        int numActivePlayers() const;
++        // Best guess at which game made the file from its versions: "aoe" (AoE or RoR, which
++        // write the same versions), "aok", "aoc", "hd", "de" or "".
++        std::string game() const;
++    };
++
++    // Parse a whole scenario file held in memory. Throws ScenarioError on malformed input.
++    // With headerOnly the compressed body is not inflated.
++    Scenario readScenario(const std::string& fileBytes, bool headerOnly = false);
++}
+diff --git a/libs/aoe/CMakeLists.txt b/libs/aoe/CMakeLists.txt
+new file mode 100644
+index 0000000..63eb468
+--- /dev/null
++++ b/libs/aoe/CMakeLists.txt
+@@ -0,0 +1,14 @@
++find_package(ZLIB REQUIRED)
++
++add_library(aoe STATIC
++    AoeScenario.h
++    AoeScenario.cpp)
++
++target_include_directories(aoe
++    PUBLIC
++    ${CMAKE_SOURCE_DIR}/libs
++)
++
++target_link_libraries(aoe
++    PUBLIC
++    ZLIB::ZLIB)
+-- 
+2.43.0
+
