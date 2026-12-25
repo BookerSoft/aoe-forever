@@ -85,8 +85,11 @@ public class PreferencesService implements InitializingBean {
   private static final long STORE_DELAY = 1000;
   private static final Charset CHARSET = StandardCharsets.UTF_8;
   private static final String PREFS_FILE_NAME = "client.prefs";
-  private static final String APP_DATA_SUB_FOLDER = "Total Annihilation Forever";
-  private static final String USER_HOME_SUB_FOLDER = ".taforever";
+  // AoE Forever's own folders. The TA Forever client this one is forked from uses ".taforever",
+  // "Total Annihilation Forever" and "TAForever"; sharing them made the two clients overwrite each other's settings.
+  private static final String APP_DATA_SUB_FOLDER = "AoE Forever";
+  private static final String USER_HOME_SUB_FOLDER = ".aoe-forever";
+  private static final String WINDOWS_PROGRAM_DATA_SUB_FOLDER = "AoE Forever";
   private static final String REPLAYS_SUB_FOLDER = "replays";
   private static final String CORRUPTED_REPLAYS_SUB_FOLDER = "corrupt";
   private static final String CACHE_SUB_FOLDER = "cache";
@@ -98,7 +101,7 @@ public class PreferencesService implements InitializingBean {
 
   static {
     if (com.faforever.client.os.OperatingSystem.isWindows()) {
-      TAF_DATA_DIRECTORY = Paths.get(Shell32Util.getFolderPath(ShlObj.CSIDL_COMMON_APPDATA), "TAForever");
+      TAF_DATA_DIRECTORY = Paths.get(Shell32Util.getFolderPath(ShlObj.CSIDL_COMMON_APPDATA), WINDOWS_PROGRAM_DATA_SUB_FOLDER);
     } else {
       TAF_DATA_DIRECTORY = Paths.get(System.getProperty("user.home")).resolve(USER_HOME_SUB_FOLDER);
     }
