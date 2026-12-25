@@ -24,6 +24,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.testfx.util.WaitForAsyncUtils;
 
 import java.util.Collections;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 import static org.hamcrest.Matchers.is;
@@ -56,6 +57,8 @@ public class LoginControllerTest extends AbstractPlainJavaFxTest {
   private ClientUpdateService clientUpdateService;
   @Mock
   private HotfixService hotfixService;
+  @Mock
+  private LocalServerDetector localServerDetector;
 
   private ClientProperties clientProperties;
 
@@ -66,8 +69,9 @@ public class LoginControllerTest extends AbstractPlainJavaFxTest {
     when(preferencesService.getPreferences()).thenReturn(new Preferences());
     when(i18n.get(LOGIN_WITH_EMAIL_WARNING_KEY)).thenReturn(LOGIN_WITH_EMAIL_WARNING_KEY);
     when(hotfixService.applyClientBinaryHotfixes()).thenReturn(true);
+    when(localServerDetector.detect()).thenReturn(CompletableFuture.completedFuture(Optional.empty()));
 
-    instance = new LoginController(userService, preferencesService, platformService, clientProperties, i18n, clientUpdateService, hotfixService);
+    instance = new LoginController(userService, preferencesService, platformService, clientProperties, i18n, clientUpdateService, hotfixService, localServerDetector);
 
     Website website = clientProperties.getWebsite();
     website.setCreateAccountUrl("create");

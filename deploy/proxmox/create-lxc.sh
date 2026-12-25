@@ -114,7 +114,7 @@ pct create "$CTID" "$TMPL_STORAGE:vztmpl/$OSTMPL" \
   --hostname "$HOSTNAME" --cores "$CORES" --memory "$MEMORY" --swap 512 \
   --rootfs "$STORAGE:$DISK" --net0 "$NET" \
   --unprivileged 1 --features nesting=1 --onboot 1 \
-  --description "AoE Forever lobby server (ports 8001, 8002)"
+  --description "AoE Forever lobby server (ports 8001, 8002, 8003/udp)"
 pct start "$CTID"
 for i in $(seq 30); do pct exec "$CTID" -- getent hosts github.com >/dev/null 2>&1 && break; sleep 2; done
 

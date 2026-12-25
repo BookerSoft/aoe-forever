@@ -42,6 +42,19 @@ public class ClientProperties {
   private GalacticWar galacticWar = new GalacticWar();
   private Wager wager = new Wager();
   private LiveViewer liveViewer = new LiveViewer();
+  private LocalServerDetection localServerDetection = new LocalServerDetection();
+
+  /** Looking for a lobby server on this computer, then on the LAN, before using the configured one. */
+  @Data
+  public static class LocalServerDetection {
+    private boolean enabled = true;
+    /** The lobby port tried on localhost. */
+    private int lobbyPort = 8001;
+    private int localhostTimeoutMillis = 300;
+    /** UDP port servers answer discovery broadcasts on (LAN_DISCOVERY_PORT on the server). */
+    private int discoveryPort = 8003;
+    private int discoveryTimeoutMillis = 1200;
+  }
 
   @Data
   public static class News {

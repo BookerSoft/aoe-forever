@@ -36,6 +36,10 @@ class ConfigurationStore:
         self.PROFILING_INTERVAL = -1
 
         self.CONTROL_SERVER_PORT = 4000
+        # Answer LAN discovery broadcasts so clients on the network find this server (see lan_discovery.py)
+        self.LAN_DISCOVERY_ENABLED = True
+        self.LAN_DISCOVERY_PORT = 8003
+        self.LAN_DISCOVERY_NAME = ""  # empty: the machine's host name
         self.METRICS_PORT = 8011
         self.ENABLE_METRICS = False
 
