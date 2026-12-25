@@ -76,6 +76,7 @@ iconutil -c icns "$iconset" -o "$work/AoEForever.icns"
   --mac-package-identifier com.bookersoft.aoeforever \
   --mac-package-name "$app_name" \
   --java-options '-Xmx1024m' \
+  --java-options '-Djava.net.preferIPv4Stack=true' \
   --java-options '-XX:ConcGCThreads=1' \
   --java-options '-XX:ParallelGCThreads=1' \
   --java-options '-XX:+UseG1GC' \

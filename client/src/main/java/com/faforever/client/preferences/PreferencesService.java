@@ -137,6 +137,7 @@ public class PreferencesService implements InitializingBean {
    *  which blocks on completion. afterPropertiesSet uses a non-blocking
    *  fallback so Spring boot doesn't wait. */
   private final java.util.concurrent.CompletableFuture<ClientConfiguration> clientRemoteConfigurationFuture;
+  private static final long REMOTE_CONFIG_WAIT_SECONDS = 20;
 
   /** Public getter for the remote config. Blocks the calling thread until
    *  the async fetch completes (typically already done by the time any
@@ -145,7 +146,15 @@ public class PreferencesService implements InitializingBean {
    *  the old behaviour when the synchronous fetch threw on network error). */
   public ClientConfiguration getClientRemoteConfiguration() {
     try {
-      return clientRemoteConfigurationFuture.join();
+      // Bounded: when the fetch fails before the JavaFX toolkit is up, its error dialog never shows and the
+      // fetch never completes, and the client used to wait here forever with no window.
+      return clientRemoteConfigurationFuture.get(REMOTE_CONFIG_WAIT_SECONDS, java.util.concurrent.TimeUnit.SECONDS);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return null;
+    } catch (java.util.concurrent.TimeoutException e) {
+      logger.warn("Remote client configuration not fetched within {}s; continuing without it", REMOTE_CONFIG_WAIT_SECONDS);
+      return null;
     } catch (Exception e) {
       logger.warn("Failed to fetch remote client configuration", e);
       return null;
@@ -529,6 +538,7 @@ public class PreferencesService implements InitializingBean {
       URL url = new URL(clientProperties.getClientConfigUrl());
       HttpURLConnection urlConnection = (HttpURLConnection) url.openConnection();
       urlConnection.setConnectTimeout((int) clientProperties.getClientConfigConnectTimeout().toMillis());
+      urlConnection.setReadTimeout((int) clientProperties.getClientConfigConnectTimeout().toMillis());
 
       Reader reader = new InputStreamReader(urlConnection.getInputStream(), StandardCharsets.UTF_8);
       ClientConfiguration clientConfiguration = gson.fromJson(reader, ClientConfiguration.class);
