@@ -796,6 +796,12 @@ public class MapService implements InitializingBean, DisposableBean {
       @Nullable String mapName, @Nullable String mapCrc, @Nullable String downloadHpiArchiveName,
       @Nullable DoubleProperty progressProperty, @Nullable StringProperty titleProperty) {
 
+    if (com.faforever.client.game.AoeMaps.isAgeOfEmpires(modTechnical)) {
+      // AoE random maps are made by the game, and its scenarios are passed on by the game itself: nothing to fetch
+      logger.info("[ensureMap] '{}' is an Age of Empires map, so taking no action", mapName);
+      return CompletableFuture.completedFuture(null);
+    }
+
     final MapBean installedVersion = getInstallation(modTechnical).mapsByName.getOrDefault(mapName, null);
 
     if (installedVersion != null && mapCrc != null && downloadHpiArchiveName != null &&

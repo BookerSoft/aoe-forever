@@ -1494,7 +1494,12 @@ public class GameService implements InitializingBean {
       boolean libraryGame = LibraryGameInfo.isLibraryMod(currentGame.getFeaturedMod());
       try {
         String mapDetails = null;
-        if (!libraryGame) {
+        boolean aoeGame = AoeMaps.isAgeOfEmpires(currentGame.getFeaturedMod());
+        if (aoeGame && mapName != null && !mapName.equals(currentGame.getMapName())) {
+          // an AoE random map type or scenario: no map file for maptool to read, the game card just shows the name
+          fafService.setGameMapDetails(mapName, "", "");
+        }
+        if (!libraryGame && !aoeGame) {
           List<String[]> mapsDetails = MapTool.listMap(preferencesService.getTotalAnnihilation(currentGame.getFeaturedMod()).getInstalledPath(), mapName);
           if (mapsDetails.size() > 0) {
             mapDetails = String.join(Character.toString((char) 0x1f), mapsDetails.get(0));

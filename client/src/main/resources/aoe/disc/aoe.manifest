@@ -1,0 +1,238 @@
+# Age of Empires (1997) CD: files AOESETUP.EXE copies, decoded from its SETUPCOMMAND/COMMANDDATA
+# resources and SETUPENU.DLL's string table. Not game data: names only.
+# group<TAB>path on disc<TAB>path in the install folder. Group 1 = Typical, 2 = Full (cinematics, help).
+1	GAME\AELAUNCH.DLL	aelaunch.dll
+1	GAME\AOEHLP.DLL	AoEHlp.dll
+1	GAME\EMPIRES.EXE	Empires.exe
+1	GAME\EMPIRES.HLP	EMPIRES.HLP
+1	GAME\LANGUAGE.DLL	language.dll
+1	GAME\MAPDEF_1.BMP	mapdefault.bmp
+1	GAME\EULA.TXT	eula.txt
+1	GAME\CAMPAIGN\ASCENT_1.CPN	Campaign\Ascent of Egypt Learning Campaign.cpn
+1	GAME\CAMPAIGN\GLORYO_1.CPN	Campaign\Glory of Greece.cpn
+1	GAME\CAMPAIGN\VOICES_1.CPN	Campaign\Voices of Babylon.cpn
+1	GAME\CAMPAIGN\YAMATO_1.CPN	Campaign\Yamato Empire of the Rising Sun.cpn
+1	GAME\DATA\AGGRES_1.PER	Data\aggressive 3 attackers.per
+1	GAME\DATA\AGGRES_2.PER	Data\aggressive no defend.per
+1	GAME\DATA\AGGRES_3.PER	Data\aggressive.per
+1	GAME\DATA\AOE.PLY	Data\aoe.ply
+1	GAME\DATA\ARCHER_1.AI	Data\Archers Bronze.ai
+1	GAME\DATA\ARCHER_2.AI	Data\Archers Iron.ai
+1	GAME\DATA\ASSYRI_1.AI	Data\Assyria Ballista.ai
+1	GAME\DATA\ASSYRI_2.AI	Data\Assyria Bowmen.ai
+1	GAME\DATA\BABYLO_1.AI	Data\Babylon Scouts.ai
+1	GAME\DATA\BABYLO_2.AI	Data\Babylon Swordsmen.ai
+1	GAME\DATA\BORDER.DRS	Data\Border.drs
+1	GAME\DATA\CAVARC_1.AI	Data\Cav Archer Iron.ai
+1	GAME\DATA\CAVALR_1.AI	Data\Cavalry Bronze.ai
+1	GAME\DATA\CAVALR_2.AI	Data\Cavalry Iron.ai
+1	GAME\DATA\CHOSON_1.AI	Data\Choson Axemen.ai
+1	GAME\DATA\CHOSON_2.AI	Data\Choson Swordsmen.ai
+1	GAME\DATA\CLOSEDPW.EXE	Data\closedpw.exe
+1	GAME\DATA\DEATHM_1.AI	Data\Death Match Assyria.ai
+1	GAME\DATA\DEATHM_2.AI	Data\Death Match Babylon.ai
+1	GAME\DATA\DEATHM_3.AI	Data\Death Match Choson.ai
+1	GAME\DATA\DEATHM_4.AI	Data\Death Match Egypt.ai
+1	GAME\DATA\DE316F_1.AI	Data\Death Match Greek.ai
+1	GAME\DATA\DE8DFC_1.AI	Data\Death Match Hittite.ai
+1	GAME\DATA\DE5149_1.AI	Data\Death Match Minoa.ai
+1	GAME\DATA\DE34C1_1.AI	Data\Death Match Persia.ai
+1	GAME\DATA\DE451C_1.AI	Data\Death Match Phoenicia.ai
+1	GAME\DATA\DE494F_1.AI	Data\Death Match Shang.ai
+1	GAME\DATA\DE4EF6_1.AI	Data\Death Match Sumeria.ai
+1	GAME\DATA\DE4FE1_1.AI	Data\Death Match Yamato.ai
+1	GAME\DATA\DEFAULT.CTY	Data\Default.cty
+1	GAME\DATA\DEFAULT.PER	Data\Default.per
+1	GAME\DATA\DEFENS_1.PER	Data\Defensive.per
+1	GAME\DATA\EGYPTC_1.AI	Data\Egypt Chariots.ai
+1	GAME\DATA\EGYPTW_1.AI	Data\Egypt War Elephants.ai
+1	GAME\DATA\ELEPHA_1.AI	Data\Elephant Archer Iron.ai
+1	GAME\DATA\EMPIRES.DAT	Data\Empires.dat
+1	GAME\DATA\GRAPHICS.DRS	Data\graphics.drs
+1	GAME\DATA\GREEKP_1.AI	Data\Greek Phalanx.ai
+1	GAME\DATA\HITTIT_1.AI	Data\Hittite Bowmen.ai
+1	GAME\DATA\HITTIT_2.AI	Data\Hittite Horse Archers.ai
+1	GAME\DATA\IMMORT_1.AI	Data\Immortal Assyria.ai
+1	GAME\DATA\IMMORT_2.AI	Data\Immortal Egypt.ai
+1	GAME\DATA\IMMORT_3.AI	Data\Immortal Greek.ai
+1	GAME\DATA\IMMORT_4.AI	Data\Immortal Minoa.ai
+1	GAME\DATA\IM867C_1.AI	Data\Immortal Sumeria.ai
+1	GAME\DATA\IM04FA_1.AI	Data\Immortal Yamato.ai
+1	GAME\DATA\INFANT_1.AI	Data\Infantry Bronze.ai
+1	GAME\DATA\INFANT_2.AI	Data\Infantry Stone.ai
+1	GAME\DATA\INFANT_3.AI	Data\Infantry Tool.ai
+1	GAME\DATA\INTERFAC.DRS	Data\Interfac.drs
+1	GAME\DATA\LIST.CR	Data\list.cr
+1	GAME\DATA\MINOAC_1.AI	Data\Minoa Composite bowmen.ai
+1	GAME\DATA\PASSIV_1.PER	Data\Passive Aggressive.per
+1	GAME\DATA\PASSIVE.PER	Data\Passive.per
+1	GAME\DATA\PERSIA_1.AI	Data\Persia Elephant Archers.ai
+1	GAME\DATA\PHALAN_1.AI	Data\Phalanx Bronze.ai
+1	GAME\DATA\PHALAN_2.AI	Data\Phalanx Iron.ai
+1	GAME\DATA\PHOENI_1.AI	Data\Phoenicia Elephants.ai
+1	GAME\DATA\PRIEST_1.AI	Data\Priest Bronze.ai
+1	GAME\DATA\PRIEST_2.AI	Data\Priest Iron.ai
+1	GAME\DATA\RULES.RPS	Data\rules.rps
+1	GAME\DATA\SHADOW.COL	Data\shadow.col
+1	GAME\DATA\SHANGC_1.AI	Data\Shang Cavalry.ai
+1	GAME\DATA\SHANGC_2.AI	Data\Shang Clubmen.ai
+1	GAME\DATA\SHANGH_1.AI	Data\Shang Heavy Cavalry.ai
+1	GAME\DATA\SOUNDS.DRS	Data\sounds.drs
+1	GAME\DATA\SUMERI_1.AI	Data\Sumeria Catapults.ai
+1	GAME\DATA\SUMERI_2.AI	Data\Sumeria Scouts.ai
+1	GAME\DATA\SUPERA_1.PER	Data\super aggressive.per
+1	GAME\DATA\TERRAIN.DRS	Data\Terrain.drs
+1	GAME\DATA\TILEEDGE.DAT	Data\TILEEDGE.DAT
+1	GAME\DATA\TRIREM_1.AI	Data\Trireme Bronze.ai
+1	GAME\DATA\TRIREM_2.AI	Data\Trireme Iron.ai
+1	GAME\DATA\WARELE_1.AI	Data\War Elephant Iron.ai
+1	GAME\DATA\YAMATO_1.AI	Data\Yamato Heavy Cavalry.ai
+1	GAME\LEARN\LEARN.TXT	Learn\Learn.txt
+1	GAME\SAVEGAME\SAVEGAME.TXT	SaveGame\SaveGame.txt
+1	GAME\SCENARIO\MULTIP_1.SCN	Scenario\Multiplayer Border Patrol (4-Player only).scn
+1	GAME\SCENARIO\MULTIP_2.SCN	Scenario\Multiplayer Border Patrol (8-Player only).scn
+1	GAME\SCENARIO\MULTIP_3.SCN	Scenario\Multiplayer Come and Get Me (4-Player only).scn
+1	GAME\SCENARIO\MULTIP_4.SCN	Scenario\Multiplayer Come and Get Me (8-Player only).scn
+1	GAME\SCENARIO\MU9B36_1.SCN	Scenario\Multiplayer Crossroads (4-Player maximum).scn
+1	GAME\SCENARIO\MU57C6_1.SCN	Scenario\Multiplayer Crossroads (8-Player only).scn
+1	GAME\SCENARIO\MU7556_1.SCN	Scenario\Multiplayer Cutthroat (4-Player only).scn
+1	GAME\SCENARIO\MU7536_1.SCN	Scenario\Multiplayer Cutthroat (8-Player only).scn
+1	GAME\SCENARIO\MUCED5_1.SCN	Scenario\Multiplayer Gold Rush (4-Player maximum).scn
+1	GAME\SCENARIO\MUCEC5_1.SCN	Scenario\Multiplayer Gold Rush (8-Player maximum).scn
+1	GAME\SCENARIO\MUF93A_1.SCN	Scenario\Multiplayer Hill Country (4-Player maximum).scn
+1	GAME\SCENARIO\MU0A3A_1.SCN	Scenario\Multiplayer Hill Country (8-Player maximum).scn
+1	GAME\SCENARIO\MU5B51_1.SCN	Scenario\Multiplayer Hostile Lands (8-Player maximum).scn
+1	GAME\SCENARIO\MUF7E5_1.SCN	Scenario\Multiplayer Intruder (2-Player only).scn
+1	GAME\SCENARIO\MU991B_1.SCN	Scenario\Multiplayer Marooned (4-Player only).scn
+1	GAME\SCENARIO\MUD91B_1.SCN	Scenario\Multiplayer Marooned (8-Player only).scn
+1	GAME\SCENARIO\MUDDC4_1.SCN	Scenario\Multiplayer Oasis (4-Player maximum).scn
+1	GAME\SCENARIO\MUA111_1.SCN	Scenario\Multiplayer Oasis (8-Player only).scn
+1	GAME\SCENARIO\MU5799_1.SCN	Scenario\Multiplayer Passes (4-Player maximum).scn
+1	GAME\SCENARIO\MU463C_1.SCN	Scenario\Multiplayer Passes (8-Player only).scn
+1	GAME\SCENARIO\MUC715_1.SCN	Scenario\Multiplayer Pathfinder (4-Player only).scn
+1	GAME\SCENARIO\MU0815_1.SCN	Scenario\Multiplayer Pathfinder (8-Player only).scn
+1	GAME\SCENARIO\MU400F_1.SCN	Scenario\Multiplayer Rising Tide (4-Player only).scn
+1	GAME\SCENARIO\MU4021_1.SCN	Scenario\Multiplayer Rising Tide (8-Player only).scn
+1	GAME\SCENARIO\SCENARIO.INF	Scenario\scenario.inf
+1	GAME\SOUND\BIRD.WAV	Sound\BIRD.WAV
+1	GAME\SOUND\BIRDS1.WAV	Sound\BIRDS1.WAV
+1	GAME\SOUND\DESERT1.WAV	Sound\desert1.WAV
+1	GAME\SOUND\DESERT2.WAV	Sound\desert2.WAV
+1	GAME\SOUND\DESERT3.WAV	Sound\desert3.wav
+1	GAME\SOUND\DESERT4.WAV	Sound\desert4.WAV
+1	GAME\SOUND\FOREST1.WAV	Sound\forest1.wav
+1	GAME\SOUND\FOREST2.WAV	Sound\Forest2.WAV
+1	GAME\SOUND\FOREST3.WAV	Sound\Forest3.WAV
+1	GAME\SOUND\FOREST4.WAV	Sound\forest4.WAV
+1	GAME\SOUND\GRASS2.WAV	Sound\Grass2.WAV
+1	GAME\SOUND\GRASS3.WAV	Sound\grass3.WAV
+1	GAME\SOUND\LAKE1.WAV	Sound\LAKE1.WAV
+1	GAME\SOUND\LOST.MID	Sound\LOST.MID
+1	GAME\SOUND\MUSIC1.MID	Sound\MUSIC1.MID
+1	GAME\SOUND\MUSIC2.MID	Sound\MUSIC2.MID
+1	GAME\SOUND\MUSIC3.MID	Sound\MUSIC3.MID
+1	GAME\SOUND\MUSIC4.MID	Sound\MUSIC4.MID
+1	GAME\SOUND\MUSIC5.MID	Sound\MUSIC5.MID
+1	GAME\SOUND\MUSIC6.MID	Sound\MUSIC6.MID
+1	GAME\SOUND\MUSIC7.MID	Sound\MUSIC7.MID
+1	GAME\SOUND\MUSIC8.MID	Sound\MUSIC8.MID
+1	GAME\SOUND\MUSIC9.MID	Sound\MUSIC9.MID
+1	GAME\SOUND\OCEAN1.WAV	Sound\ocean1.wav
+1	GAME\SOUND\OCEAN2.WAV	Sound\ocean2.wav
+1	GAME\SOUND\OCEAN3.WAV	Sound\ocean3.WAV
+1	GAME\SOUND\OCEAN4.WAV	Sound\ocean4.WAV
+1	GAME\SOUND\OCEAN5.WAV	Sound\ocean5.WAV
+1	GAME\SOUND\OPEN.MID	Sound\OPEN.MID
+1	GAME\SOUND\STREAM2.WAV	Sound\stream2.wav
+1	GAME\SOUND\TAUNT001.WAV	Sound\Taunt001.wav
+1	GAME\SOUND\TAUNT002.WAV	Sound\Taunt002.wav
+1	GAME\SOUND\TAUNT003.WAV	Sound\Taunt003.wav
+1	GAME\SOUND\TAUNT004.WAV	Sound\Taunt004.wav
+1	GAME\SOUND\TAUNT005.WAV	Sound\Taunt005.wav
+1	GAME\SOUND\TAUNT006.WAV	Sound\Taunt006.wav
+1	GAME\SOUND\TAUNT007.WAV	Sound\Taunt007.wav
+1	GAME\SOUND\TAUNT008.WAV	Sound\TAUNT008.wav
+1	GAME\SOUND\TAUNT009.WAV	Sound\TAUNT009.wav
+1	GAME\SOUND\TAUNT010.WAV	Sound\Taunt010.wav
+1	GAME\SOUND\TAUNT011.WAV	Sound\TAUNT011.wav
+1	GAME\SOUND\TAUNT012.WAV	Sound\taunt012.wav
+1	GAME\SOUND\TAUNT013.WAV	Sound\taunt013.wav
+1	GAME\SOUND\TAUNT014.WAV	Sound\taunt014.wav
+1	GAME\SOUND\TAUNT015.WAV	Sound\Taunt015.wav
+1	GAME\SOUND\TAUNT016.WAV	Sound\TAUNT016.wav
+1	GAME\SOUND\TAUNT017.WAV	Sound\TAUNT017.wav
+1	GAME\SOUND\TAUNT018.WAV	Sound\TAUNT018.wav
+1	GAME\SOUND\TAUNT019.WAV	Sound\Taunt019.wav
+1	GAME\SOUND\TAUNT020.WAV	Sound\Taunt020.wav
+1	GAME\SOUND\TAUNT021.WAV	Sound\Taunt021.wav
+1	GAME\SOUND\TAUNT022.WAV	Sound\Taunt022.wav
+1	GAME\SOUND\TAUNT023.WAV	Sound\Taunt023.wav
+1	GAME\SOUND\TAUNT024.WAV	Sound\Taunt024.wav
+1	GAME\SOUND\TAUNT025.WAV	Sound\Taunt025.wav
+1	GAME\SOUND\WIND1.WAV	Sound\wind1.WAV
+1	GAME\SOUND\WIND2.WAV	Sound\wind2.wav
+1	GAME\SOUND\WON.MID	Sound\WON.MID
+2	GAME\HELP\5028.WAV	help\5028.wav
+2	GAME\HELP\5074.WAV	help\5074.wav
+2	GAME\HELP\5144.WAV	help\5144.wav
+2	GAME\HELP\5169.WAV	help\5169.wav
+2	GAME\HELP\ABADACUS.WAV	help\abadacus.wav
+2	GAME\HELP\ACADEMY.WAV	help\academy.wav
+2	GAME\HELP\ARCHERY.WAV	help\archery.wav
+2	GAME\HELP\ATTACK.WAV	help\attack.wav
+2	GAME\HELP\BALLISTA.WAV	help\ballista.wav
+2	GAME\HELP\BARRACK.WAV	help\barrack.wav
+2	GAME\HELP\BARRACKS.WAV	help\barracks.wav
+2	GAME\HELP\BOAT.WAV	help\boat.wav
+2	GAME\HELP\BOATWAR.WAV	help\boatwar.wav
+2	GAME\HELP\BUTTON1.WAV	help\button1.wav
+2	GAME\HELP\BUTTON2.WAV	help\button2.wav
+2	GAME\HELP\BUTTON4.WAV	help\button4.wav
+2	GAME\HELP\CATAPULT.WAV	help\catapult.wav
+2	GAME\HELP\CAV1.WAV	help\cav1.wav
+2	GAME\HELP\DOCK.WAV	help\dock.wav
+2	GAME\HELP\ELEPHANT.WAV	help\elephant.wav
+2	GAME\HELP\FARM.WAV	help\farm.wav
+2	GAME\HELP\GOVCNTR.WAV	help\govcntr.wav
+2	GAME\HELP\GRANARY.WAV	help\granary.wav
+2	GAME\HELP\HOUSE.WAV	help\house.wav
+2	GAME\HELP\MARKET.WAV	help\market.wav
+2	GAME\HELP\MONUMENT.WAV	help\monument.wav
+2	GAME\HELP\PIT.WAV	help\pit.wav
+2	GAME\HELP\READY.WAV	help\ready.wav
+2	GAME\HELP\RUDKEN.WAV	help\rudken.wav
+2	GAME\HELP\SEIGEWRK.WAV	help\seigewrk.wav
+2	GAME\HELP\STABLE.WAV	help\stable.wav
+2	GAME\HELP\TEMPLE.WAV	help\temple.wav
+2	GAME\HELP\TOWER.WAV	help\tower.wav
+2	GAME\HELP\TWNCNTR.WAV	help\twncntr.wav
+2	GAME\HELP\T_ACAD.BMP	help\T_Acad.bmp
+2	GAME\HELP\T_ARCH.BMP	help\T_Arch.bmp
+2	GAME\HELP\T_BARR.BMP	help\T_Barr.bmp
+2	GAME\HELP\T_DOCK.BMP	help\T_Dock.bmp
+2	GAME\HELP\T_FARM.BMP	help\T_Farm.bmp
+2	GAME\HELP\T_GOVT.BMP	help\T_Govt.bmp
+2	GAME\HELP\T_GRAN.BMP	help\T_Gran.bmp
+2	GAME\HELP\T_HOUSE.BMP	help\T_House.bmp
+2	GAME\HELP\T_MARK.BMP	help\T_Mark.bmp
+2	GAME\HELP\T_PIT.BMP	help\T_Pit.bmp
+2	GAME\HELP\T_SEIGE.BMP	help\T_Seige.bmp
+2	GAME\HELP\T_STBL.BMP	help\T_Stbl.bmp
+2	GAME\HELP\T_TMPLE.BMP	help\T_Tmple.bmp
+2	GAME\HELP\T_TOWERS.BMP	help\T_Towers.BMP
+2	GAME\HELP\T_TWNCTR.BMP	help\T_TwnCtr.bmp
+2	GAME\HELP\T_WALL.BMP	help\T_Wall.bmp
+2	GAME\HELP\T_WOND.BMP	help\T_Wond.bmp
+2	GAME\HELP\VILLAGER.WAV	help\villager.wav
+2	GAME\HELP\WALL.WAV	help\wall.wav
+2	GAME\AVI\LOGO2.AVI	Avi\LOGO2.avi
+2	GAME\AVI\LOGO1.AVI	Avi\LOGO1.AVI
+2	GAME\AVI\BAB2.AVI	Avi\BAB2.AVI
+2	GAME\AVI\EGYP1.AVI	Avi\EGYP1.AVI
+2	GAME\AVI\EGYP2.AVI	Avi\EGYP2.AVI
+2	GAME\AVI\GREEK1.AVI	Avi\GREEK1.AVI
+2	GAME\AVI\GREEK2.AVI	Avi\GREEK2.AVI
+2	GAME\AVI\INTRO.AVI	Avi\INTRO.AVI
+2	GAME\AVI\BAB1.AVI	Avi\BAB1.AVI
+2	GAME\AVI\YAMA1.AVI	Avi\YAMA1.AVI
+2	GAME\AVI\YAMA2.AVI	Avi\YAMA2.AVI

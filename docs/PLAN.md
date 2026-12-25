@@ -26,6 +26,10 @@
   dplaysvr holds it if running), and `WINE_LARGE_ADDRESS_AWARE=1` at 4K.
 - [x] Milestone 2 started: TAF server in `server/`, schema + AoE seed data in `db/`, dev stack in `stack/`.
   Login and hosting a `ror` game work against the dev stack (`stack/smoke_test.py`).
+- [x] 2026-12-07: client installs AoE and RoR from the user's own CD/DVD (files, registry, DirectPlay registration);
+  see `docs/CD-INSTALL.md`.
+- [x] 2026-12-11: AoE II: The Age of Kings and The Conquerors from disc (cabinet reader with LZX), plus the community
+  patches (UPatch HD for RoR, 2.1.2 for AoE II) from the `game-patches` release.
 - [ ] Game-state monitoring (`GameMonitor2`, `tapacket`) still parses TA packets; replace in milestone 3.
 
 ## Milestones

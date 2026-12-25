@@ -168,9 +168,6 @@ public class CreateGameController implements Controller<Pane> {
   public TextField maxRankingTextField;
   public CheckBox enforceRankingCheckBox;
   public ListView<FeaturedMod> featuredModListView;
-  public HBox libraryNoticeBox;
-  public Label libraryNoticeLabel;
-  public Button libraryOpenOaButton;
   public ListView<MapBean> mapListView;
   public StackPane createGameRoot;
   public Button createGameButton;
@@ -198,6 +195,15 @@ public class CreateGameController implements Controller<Pane> {
   public Label rankedEnabledLabel;
   public Button openGameFolderButton;
   public Button randomMapButton;
+  public VBox aoeRandomMapBox;
+  public CheckBox useRandomMapCheckBox;
+  public ComboBox<String> randomMapTypeComboBox;
+  /** True while an Age of Empires game type is selected: its maps are random map types and scenarios. */
+  private BooleanBinding aoeModSelected;
+  /** True when an AoE game is hosted on one of its random map types (or a custom script) rather than a scenario. */
+  private BooleanBinding aoeRandomMapChosen;
+  /** Set while the map type list is refilled, so that doesn't overwrite the remembered map type. */
+  private boolean loadingAoeMapTypes = false;
   @VisibleForTesting
   FilteredList<MapBean> filteredMapBeans;
   private Runnable onCloseButtonClickedListener;
@@ -248,6 +254,11 @@ public class CreateGameController implements Controller<Pane> {
     }
     this.contextGameProperty.set(game);
     mirrorReservedSlotsFromContextGame(game);
+    if (isAoeModSelected()) {
+      // the game's map type or scenario, ticking or unticking the random map box to match
+      setAvailableAoeMaps(featuredModListView.getSelectionModel().getSelectedItem().getTechnicalName());
+      return;
+    }
     selectAppropriateMap();
   }
 
@@ -621,12 +632,15 @@ public class CreateGameController implements Controller<Pane> {
         return i18n.get("game.create.featuredModMissing");
       } else if (isLibraryPlaceholder(featuredModListView.getSelectionModel().getSelectedItem())) {
         return i18n.get("game.create.libraryNoneSelected");
-      } else if (mapListView.getSelectionModel().getSelectedItem() == null) {
+      } else if (aoeRandomMapChosen.get() && randomMapTypeComboBox.getValue() == null) {
+        return i18n.get("game.create.aoeMapTypeMissing");
+      } else if (!aoeRandomMapChosen.get() && mapListView.getSelectionModel().getSelectedItem() == null) {
         return i18n.get("game.create.mapMissing");
       }
       return nominalText;
     }, titleTextField.textProperty(), featuredModListView.getSelectionModel().selectedItemProperty(),
-        fafService.connectionStateProperty(), mapListView.getSelectionModel().selectedItemProperty());
+        fafService.connectionStateProperty(), mapListView.getSelectionModel().selectedItemProperty(),
+        aoeRandomMapChosen, randomMapTypeComboBox.valueProperty());
   }
 
   String calcInteractionLevel() {
@@ -672,6 +686,7 @@ public class CreateGameController implements Controller<Pane> {
   }
 
   private void init() {
+    initAoeRandomMap();
     bindGameVisibility();
     bindLiveReplayDelayOption();
     bindMaxPlayersOption();
@@ -697,15 +712,19 @@ public class CreateGameController implements Controller<Pane> {
         Bindings.createBooleanBinding(() -> !validateTitle(titleTextField.getText()), titleTextField.textProperty())
             .or(featuredModListView.getSelectionModel().selectedItemProperty().isNull())
             .or(fafService.connectionStateProperty().isNotEqualTo(CONNECTED))
-            .or(mapListView.getSelectionModel().selectedItemProperty().isNull())
+            .or(Bindings.createBooleanBinding(this::noMapChosen,
+                mapListView.getSelectionModel().selectedItemProperty(), aoeRandomMapChosen,
+                randomMapTypeComboBox.valueProperty()))
             .or(modVersionUpdateCompletedProperty.not())
             .or(Bindings.createBooleanBinding(
                 () -> isLibraryPlaceholder(featuredModListView.getSelectionModel().getSelectedItem()),
                 featuredModListView.getSelectionModel().selectedItemProperty()))
-            // Library mods have no map pool (they list OA's maps and are always unrated), so none is selected
+            // Library mods have no map pool (they list OA's maps and are always unrated), so none is selected;
+            // nor do the Age of Empires games, whose maps the game makes
             .or(Bindings.createBooleanBinding(
                 () -> mapPoolListView.getSelectionModel().getSelectedItem() == null
-                    && !libraryEntries.containsKey(featuredModListView.getSelectionModel().getSelectedItem()),
+                    && !libraryEntries.containsKey(featuredModListView.getSelectionModel().getSelectedItem())
+                    && !isAoeModSelected(),
                 mapPoolListView.getSelectionModel().selectedItemProperty(),
                 featuredModListView.getSelectionModel().selectedItemProperty()))
     );
@@ -722,7 +741,10 @@ public class CreateGameController implements Controller<Pane> {
         .or(interactionLevelProperty.isEqualTo("SELECT_MAP_GW")
             .or(interactionLevelProperty.isEqualTo("UPDATE_GW"))));
     mapListView.disableProperty().bind(interactionLevelProperty.isEqualTo("BROWSE")
-            .or(interactionLevelProperty.isEqualTo("UPDATE_GW")).or(loadingMapsProperty));
+            .or(interactionLevelProperty.isEqualTo("UPDATE_GW")).or(loadingMapsProperty).or(aoeRandomMapChosen));
+    useRandomMapCheckBox.disableProperty().bind(interactionLevelProperty.isEqualTo("BROWSE"));
+    randomMapTypeComboBox.disableProperty().bind(interactionLevelProperty.isEqualTo("BROWSE")
+        .or(useRandomMapCheckBox.selectedProperty().not()));
     randomMapButton.disableProperty().bind(mapListView.disabledProperty());
     mapSearchTextField.disableProperty().bind(mapListView.disabledProperty());
 
@@ -871,6 +893,10 @@ public class CreateGameController implements Controller<Pane> {
       return;
     }
     libraryMapShownNames.clear();
+    if (AoeMaps.isAgeOfEmpires(modTechnical)) {
+      setAvailableAoeMaps(modTechnical);
+      return;
+    }
     if (rankedEnabledCheckBox.isSelected() && mapPoolListView.getSelectionModel().getSelectedItem() != null &&
         !mapService.getInstalledMaps(modTechnical).isEmpty()) {
       MatchmakingQueue selectedQueue = mapPoolListView.getSelectionModel().getSelectedItem();
@@ -957,7 +983,9 @@ public class CreateGameController implements Controller<Pane> {
       setFilteredMapBeansPredicate(mapSearchTextField.getText());
 
       Path installedExePath = preferencesService.getTotalAnnihilation(modTechnical).getInstalledExePath();
+      // Total Annihilation's own maps: never for an Age of Empires game, whose list is its scenarios
       if (items.isEmpty() && installedExePath != null && Files.isExecutable(installedExePath)
+          && !AoeMaps.isAgeOfEmpires(modTechnical)
           && !isLibraryPlaceholder(featuredModListView.getSelectionModel().getSelectedItem())) {
         mapListView.setItems(mapService.getOfficialMaps());
       } else {
@@ -1010,6 +1038,10 @@ public class CreateGameController implements Controller<Pane> {
   protected void setSelectedMap(MapBean newValue, PreviewType previewType, PreviewOverlayType previewOverlayType, int maxNumPlayers) {
     JavaFxUtil.assertApplicationThread();
 
+    if (isAoeModSelected()) {
+      showAoeMap();
+      return;
+    }
     if (newValue == null) {
       mapPreview.setVisible(false);
       setMapPreviewPaneBackground(mapPreviewPane, null);
@@ -1216,7 +1248,6 @@ public class CreateGameController implements Controller<Pane> {
     modService.getFeaturedMods().thenAccept(featuredModBeans -> JavaFxUtil.runLater(() -> {
       ObservableList<FeaturedMod> modSource = FXCollections.observableArrayList(featuredModBeans);
       featuredModListView.setItems(modSource.filtered(FeaturedMod::isVisible));
-      offerLibraryMods(modSource);
       featuredModListView.getSelectionModel().selectedItemProperty().addListener((observable, oldValue, newValue) -> {
         if (newValue != null && libraryHeaders.contains(newValue)) {
           // a section header: step over it in the direction of travel
@@ -1231,113 +1262,9 @@ public class CreateGameController implements Controller<Pane> {
     }));
   }
 
-  /**
-   * Adds one entry per installed Library mod below the featured mods. Each entry is a pseudo featured mod
-   * "oalibrary" named after the Library mod; picking one lists the OA maps for that mod and hosts an unrated OA game.
-   */
-  private void offerLibraryMods(ObservableList<FeaturedMod> modSource) {
-    // the snapshot changes when OA is closed after its first-run setup, so render on every change, not once
-    librarySnapshotListener = (observable, oldValue, newValue) -> {
-      if (newValue != null) {
-        JavaFxUtil.runLater(() -> renderLibrary(modSource, newValue));
-      }
-    };
-    libraryService.snapshotProperty().addListener(new javafx.beans.value.WeakChangeListener<>(librarySnapshotListener));
-    libraryService.refresh(true).exceptionally(throwable -> {
-      log.info("Open Annihilation Library mods are not offered: {}", throwable.getMessage());
-      return null;
-    });
-  }
-
-  /**
-   * Called each time the dialog is shown: this controller lives for the whole session, so the Library would
-   * otherwise stay as it was at the first open. Never downloads (the first open already may).
-   */
-  public void recheckLibrary() {
-    if (librarySnapshotListener != null) {
-      libraryService.refresh(false).exceptionally(throwable -> {
-        log.info("Open Annihilation Library re-check failed: {}", throwable.getMessage());
-        return null;
-      });
-    }
-  }
-
-  /** Replaces the Library section (header and entries) and the notice with what the snapshot says, keeping the selection. */
-  private void renderLibrary(ObservableList<FeaturedMod> modSource, LibrarySnapshot snapshot) {
-    FeaturedMod selected = featuredModListView.getSelectionModel().getSelectedItem();
-    LibraryMod selectedLibraryMod = libraryEntries.get(selected);
-    boolean placeholderWasSelected = isLibraryPlaceholder(selected);
-    LibraryPrompts.EntryPlan plan = LibraryPrompts.entryPlan(snapshot);
-    modSource.removeAll(libraryHeaders);
-    modSource.removeAll(libraryEntries.keySet());
-    if (libraryPlaceholder != null) {
-      modSource.remove(libraryPlaceholder);
-      libraryPlaceholder = null;
-    }
-    libraryHeaders.clear();
-    libraryEntries.clear();
-    showLibraryNotice(snapshot, plan);
-    FeaturedMod reselect = null;
-    if (plan.header()) {
-      FeaturedMod header = new FeaturedMod();
-      header.setTechnicalName("");
-      header.setDisplayName(i18n.get("game.create.libraryHeader"));
-      header.setDescription("");
-      header.setVisible(true);
-      libraryHeaders.add(header);
-      modSource.add(header);
-    }
-    if (plan.placeholder()) {
-      libraryPlaceholder = new FeaturedMod();
-      libraryPlaceholder.setTechnicalName(LibraryGameInfo.UMBRELLA_FEATURED_MOD);
-      libraryPlaceholder.setDisplayName(i18n.get("game.create.libraryPlaceholder"));
-      libraryPlaceholder.setDescription(i18n.get("game.create.libraryPlaceholderDescription"));
-      libraryPlaceholder.setVisible(true);
-      modSource.add(libraryPlaceholder);
-      if (placeholderWasSelected) {
-        reselect = libraryPlaceholder;
-      }
-    }
-    for (LibraryMod mod : plan.mods()) {
-      FeaturedMod entry = new FeaturedMod();
-      entry.setTechnicalName(LibraryGameInfo.UMBRELLA_FEATURED_MOD);
-      entry.setDisplayName(mod.version().isBlank() ? mod.name() : mod.name() + " " + mod.version());
-      entry.setDescription(i18n.get("game.create.libraryDescription"));
-      entry.setVisible(true);
-      libraryEntries.put(entry, mod);
-      modSource.add(entry);
-      if (selectedLibraryMod != null && selectedLibraryMod.id().equals(mod.id())
-          && selectedLibraryMod.version().equals(mod.version())) {
-        reselect = entry;
-      }
-    }
-    if (reselect != null) {
-      featuredModListView.getSelectionModel().select(reselect);
-    } else if (selectedLibraryMod != null || placeholderWasSelected) {
-      selectLastOrDefaultGameType();
-    }
-  }
-
   /** Whether the entry is the stand-in shown when no Library mods are installed (it can never be hosted). */
   private boolean isLibraryPlaceholder(FeaturedMod mod) {
     return mod != null && mod == libraryPlaceholder;
-  }
-
-  /** Says why the Library section offers nothing (no OA, OA not allowed, first-run setup not done). */
-  private void showLibraryNotice(LibrarySnapshot snapshot, LibraryPrompts.EntryPlan plan) {
-    String notice = plan.placeholder()
-        ? i18n.get("game.create.libraryNotice.noMods")
-        : libraryPrompts.noticeFor(snapshot.readiness());
-    libraryNoticeLabel.setText(notice);
-    libraryNoticeBox.setVisible(notice != null);
-    libraryNoticeBox.setManaged(notice != null);
-    boolean openOa = notice != null && (plan.placeholder() || libraryPrompts.offersOpenOa(snapshot.readiness()));
-    libraryOpenOaButton.setVisible(openOa);
-    libraryOpenOaButton.setManaged(openOa);
-  }
-
-  public void onLibraryOpenOaClicked(ActionEvent actionEvent) {
-    libraryPrompts.openOa();
   }
 
   private void setButtonStatesForFeaturedMod(FeaturedMod featuredMod) {
@@ -1386,7 +1313,8 @@ public class CreateGameController implements Controller<Pane> {
     }, featuredModListView.getSelectionModel().selectedItemProperty());
     rankedEnabledContainer.visibleProperty().bind(libraryModSelected.not());
     rankedEnabledContainer.managedProperty().bind(rankedEnabledContainer.visibleProperty());
-    mapPoolListView.visibleProperty().bind(rankedEnabledCheckBox.selectedProperty().and(libraryModSelected.not()));
+    mapPoolListView.visibleProperty().bind(rankedEnabledCheckBox.selectedProperty().and(libraryModSelected.not())
+        .and(aoeModSelected.not()));
     mapPoolListView.managedProperty().bind(mapPoolListView.visibleProperty());
     rankedEnabledCheckBox.selectedProperty().addListener((obs, oldValue, newValue) -> {
       if (featuredModListView.getSelectionModel().getSelectedItem() != null) {
@@ -1464,6 +1392,158 @@ public class CreateGameController implements Controller<Pane> {
     }
   }
 
+  /**
+   * The Age of Empires map choice: a box to host on one of the game's random map types (the game makes the map
+   * when it starts) and the list of those types, shown only while an AoE game type is selected. Unticked, the map
+   * list offers the game's scenarios instead.
+   */
+  private void initAoeRandomMap() {
+    aoeModSelected = Bindings.createBooleanBinding(this::isAoeModSelected,
+        featuredModListView.getSelectionModel().selectedItemProperty());
+    aoeRandomMapChosen = aoeModSelected.and(useRandomMapCheckBox.selectedProperty());
+    aoeRandomMapBox.visibleProperty().bind(aoeModSelected);
+    aoeRandomMapBox.managedProperty().bind(aoeRandomMapBox.visibleProperty());
+    randomMapTypeComboBox.setVisibleRowCount(12);
+
+    LastGamePrefs lastGame = preferencesService.getPreferences().getLastGame();
+    useRandomMapCheckBox.setSelected(lastGame.isLastAoeRandomMap());
+    useRandomMapCheckBox.selectedProperty().addListener((obs, was, isNow) -> {
+      if (!loadingAoeMapTypes && "CREATE".equals(getInteractionLevel())) {
+        lastGame.setLastAoeRandomMap(isNow);
+        preferencesService.storeInBackground();
+      }
+      showAoeMap();
+    });
+    randomMapTypeComboBox.valueProperty().addListener((obs, was, isNow) -> {
+      FeaturedMod mod = featuredModListView.getSelectionModel().getSelectedItem();
+      if (!loadingAoeMapTypes && isNow != null && mod != null && "CREATE".equals(getInteractionLevel())) {
+        lastGame.setLastAoeMapType(mod.getTechnicalName(), isNow);
+        preferencesService.storeInBackground();
+      }
+      showAoeMap();
+    });
+  }
+
+  private boolean isAoeModSelected() {
+    FeaturedMod mod = featuredModListView.getSelectionModel().getSelectedItem();
+    return mod != null && !isLibraryPlaceholder(mod) && AoeMaps.isAgeOfEmpires(mod.getTechnicalName());
+  }
+
+  /** Nothing to host on: no map type for an AoE random map, otherwise no map (or scenario) selected. */
+  private boolean noMapChosen() {
+    if (aoeRandomMapChosen.get()) {
+      return randomMapTypeComboBox.getValue() == null;
+    }
+    return mapListView.getSelectionModel().getSelectedItem() == null;
+  }
+
+  /** The map name an AoE game is hosted with: "Random map: Coastal", or the scenario's file name. */
+  private String chosenAoeMapName() {
+    if (useRandomMapCheckBox.isSelected()) {
+      return AoeMaps.randomMapName(randomMapTypeComboBox.getValue());
+    }
+    MapBean scenario = mapListView.getSelectionModel().getSelectedItem();
+    return scenario == null ? null : scenario.getMapName();
+  }
+
+  /**
+   * Lists an AoE game's scenarios in the map list and its random map types (plus any custom random map scripts) in
+   * the map type box, then selects what the game being viewed uses, or what was last hosted.
+   */
+  private void setAvailableAoeMaps(String modTechnical) {
+    Path exeDirectory = preferencesService.getTotalAnnihilation(modTechnical).getInstalledPath();
+    List<MapBean> scenarios = new ArrayList<>();
+    for (String scenario : AoeMaps.scenarios(modTechnical, exeDirectory)) {
+      MapBean bean = new MapBean();
+      bean.setMapName(scenario);
+      bean.setType(Type.SKIRMISH);
+      bean.setCrcFuture(CompletableFuture.completedFuture("00000000"));
+      scenarios.add(bean);
+    }
+    List<String> mapTypes = AoeMaps.mapTypes(modTechnical, exeDirectory);
+    loadingMapsProperty.set(false);
+
+    JavaFxUtil.runLater(() -> {
+      String hostedMap = null;
+      if (contextGameProperty.get() != null) {
+        hostedMap = contextGameProperty.get().getMapName();
+      } else if (!"CREATE".equals(getInteractionLevel()) && gameService.getCurrentGame() != null) {
+        hostedMap = gameService.getCurrentGame().getMapName();
+      }
+      Optional<String> hostedType = AoeMaps.mapTypeOf(hostedMap);
+      String lastType = hostedType.orElse(preferencesService.getPreferences().getLastGame().getLastAoeMapType(modTechnical));
+
+      loadingAoeMapTypes = true;
+      try {
+        randomMapTypeComboBox.getItems().setAll(mapTypes);
+        randomMapTypeComboBox.setValue(mapTypes.contains(lastType) ? lastType : mapTypes.isEmpty() ? null : mapTypes.get(0));
+        if (hostedMap != null) {
+          useRandomMapCheckBox.setSelected(hostedType.isPresent());
+        } else if (scenarios.isEmpty()) {
+          // nothing else to host on
+          useRandomMapCheckBox.setSelected(true);
+        } else {
+          useRandomMapCheckBox.setSelected(preferencesService.getPreferences().getLastGame().isLastAoeRandomMap());
+        }
+      } finally {
+        loadingAoeMapTypes = false;
+      }
+
+      FilteredList<MapBean> items = new FilteredList<>(FXCollections.observableArrayList(scenarios));
+      filteredMapBeans = items;
+      setFilteredMapBeansPredicate(mapSearchTextField.getText());
+      mapListView.setItems(items);
+      String wanted = hostedMap != null && hostedType.isEmpty()
+          ? hostedMap : preferencesService.getPreferences().getLastGame().getLastMap();
+      items.stream().filter(bean -> bean.getMapName().equalsIgnoreCase(wanted)).findFirst()
+          .ifPresentOrElse(bean -> {
+            mapListView.getSelectionModel().select(bean);
+            mapListView.scrollTo(bean);
+          }, () -> {
+            if (!items.isEmpty()) {
+              mapListView.getSelectionModel().selectFirst();
+            }
+          });
+      showAoeMap();
+    });
+  }
+
+  /** The map pane for an AoE game: the game has no previews to offer, so it names the choice and says what it is. */
+  private void showAoeMap() {
+    if (!isAoeModSelected()) {
+      return;
+    }
+    mapPreview.setVisible(true);
+    setMapPreviewPaneBackground(mapPreviewPane, null);
+    setMapPreviewPaneBackground(mapPreviewOverlayPane, null);
+    mapSizeLabel.setText("");
+    setSignedMapStatLabel(mapWindLabel, "", "mapPreview.wind");
+    setSignedMapStatLabel(mapTidalLabel, "", "mapPreview.tidal");
+    mapPlayersLabel.setText("");
+    versionLabel.setVisible(false);
+
+    String shown;
+    String info;
+    if (useRandomMapCheckBox.isSelected()) {
+      String type = randomMapTypeComboBox.getValue();
+      shown = type == null ? "" : type;
+      info = type != null && type.startsWith(AoeMaps.CUSTOM_MAP_PREFIX)
+          ? i18n.get("game.create.aoeCustomMapInfo") : i18n.get("game.create.aoeRandomMapInfo");
+    } else {
+      MapBean scenario = mapListView.getSelectionModel().getSelectedItem();
+      shown = scenario == null ? "" : scenario.getMapName();
+      info = scenario == null ? "" : i18n.get("game.create.aoeScenarioInfo");
+      if (scenario != null) {
+        preferencesService.getPreferences().getLastGame().setLastMap(scenario.getMapName());
+        preferencesService.storeInBackground();
+      }
+    }
+    MapBean titled = new MapBean();
+    titled.setMapName(shown);
+    setMapTitleLabels(titled);
+    mapDescriptionLabel.setText(info);
+  }
+
   public void setGameTitle() {
     if ("UPDATE_GW".equals(getInteractionLevel()) && gameService.getCurrentGame() != null) {
       titleTextField.setText(gameService.getCurrentGame().getTitle());
@@ -1504,6 +1584,12 @@ public class CreateGameController implements Controller<Pane> {
       return;
     }
     MapBean selectedMap = mapListView.getSelectionModel().getSelectedItem();
+    if (isAoeModSelected()) {
+      String mapName = chosenAoeMapName();
+      onCloseButtonClicked();
+      hostGame(mapName);
+      return;
+    }
     onCloseButtonClicked();
     if (libraryEntries.containsKey(featuredModListView.getSelectionModel().getSelectedItem())) {
       hostLibraryGame(selectedMap);
@@ -1555,6 +1641,10 @@ public class CreateGameController implements Controller<Pane> {
   }
 
   private void hostGame(MapBean map) {
+    hostGame(map.getMapName());
+  }
+
+  private void hostGame(String mapName) {
     Integer minRating = null;
     Integer maxRating = null;
 
@@ -1574,16 +1664,14 @@ public class CreateGameController implements Controller<Pane> {
         Strings.emptyToNull(passwordTextField.getText()),
         featuredModListView.getSelectionModel().getSelectedItem(),
         featuredModListView.getSelectionModel().getSelectedItem().getGitBranch(),
-        map.getMapName(),
+        mapName,
         emptySet(),
         onlyForFriendsCheckBox.isSelected() ? GameVisibility.PRIVATE : GameVisibility.PUBLIC,
         minRating,
         maxRating,
         enforceRating,
         liveReplayOptionComboBox.getSelectionModel().getSelectedItem().getDelaySeconds(),
-        rankedEnabledCheckBox.isSelected()
-            ? mapPoolListView.getSelectionModel().getSelectedItem().getLeaderboard().getTechnicalName()
-            : DEFAULT_RATING_TYPE,
+        stagingRatingType(false, rankedEnabledCheckBox.isSelected(), mapPoolListView.getSelectionModel().getSelectedItem()),
         null,
         maxPlayersComboBox.getValue());
 
@@ -1661,6 +1749,8 @@ public class CreateGameController implements Controller<Pane> {
     }
 
     MapBean selectedMap = mapListView.getSelectionModel().getSelectedItem();
+    boolean aoeUpdate = isAoeModSelected();
+    String mapName = aoeUpdate ? chosenAoeMapName() : selectedMap.getMapName();
     boolean libraryUpdate = isLibraryStagingUpdate();
     // Read the dialog now, on the FX thread: whatever is read inside the callback below fails silently
     String ratingType = stagingRatingType(libraryUpdate, rankedEnabledCheckBox.isSelected(),
@@ -1671,14 +1761,14 @@ public class CreateGameController implements Controller<Pane> {
     Integer maxPlayers = maxPlayersComboBox.getValue();
 
     // A Library game's map is OA's, not a TAF map to download
-    java.util.concurrent.CompletableFuture<?> mapReady = libraryUpdate
+    java.util.concurrent.CompletableFuture<?> mapReady = libraryUpdate || aoeUpdate
         ? java.util.concurrent.CompletableFuture.completedFuture(null)
         : mapService.optionalEnsureMap(
             featuredModListView.getSelectionModel().getSelectedItem().getTechnicalName(),
             selectedMap, null, null);
     mapReady
         .thenRun(() -> gameService.updateSettingsForStagingGame(
-            title, selectedMap.getMapName(), ratingType, liveReplayOption, password, maxPlayers,
+            title, mapName, ratingType, liveReplayOption, password, maxPlayers,
             enforceRating, minRating, maxRating
             ))
         .exceptionally(throwable -> {
@@ -1831,10 +1921,6 @@ public class CreateGameController implements Controller<Pane> {
     FeaturedMod fm = null;
     if (featuredModListView.getSelectionModel().getSelectedItem() != null) {
       fm = featuredModListView.getSelectionModel().getSelectedItem();
-    }
-    if (fm != null && (libraryEntries.containsKey(fm) || isLibraryPlaceholder(fm))) {
-      libraryPrompts.openOa();
-      return;
     }
     if (fm != null) {
       CompletableFuture<Path> future = new CompletableFuture();

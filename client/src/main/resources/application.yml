@@ -52,6 +52,11 @@ faf-client:
     maxSupportedMajorVersion: 1
     minSupportedMajorVersion: 0
 
+  api:
+    # The AoE Forever server has no REST API yet (leaderboards, map/mod vaults, online replays,
+    # tournaments). While off, the client never sends the lobby login to an API and those views stay empty.
+    enabled: ${AOEF_API_ENABLED:false}
+
   translation-project-url: https://crowdin.com/project/downlords-taf-client
   client-config-url: https://content.taforever.com/dfc-config.json
   client-config-connect-timeout: 10s

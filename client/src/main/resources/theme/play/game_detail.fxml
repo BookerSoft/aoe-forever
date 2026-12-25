@@ -97,7 +97,6 @@
             <Button fx:id="joinButton" mnemonicParsing="false" onAction="#onJoinButtonClicked" text="%game.join" styleClass="join-game-button"><tooltip><Tooltip text="%game.join.tooltip"/></tooltip></Button>
             <Button fx:id="autoJoinButton" mnemonicParsing="false" onAction="#onAutoJoinButtonClicked" text="%game.autojoin" styleClass="autojoin-game-button-not-active"><tooltip><Tooltip text="%game.autojoin.tooltip"/></tooltip></Button>
         </HBox>
-        <Button fx:id="openOaButton" mnemonicParsing="false" onAction="#onOpenOaClicked" text="%library.prompt.openOa" visible="false" managed="false"/>
         </VBox>
         <!-- Position preselection: pick the pair of mirrored start positions you'd like
              (you get the one belonging to whichever team you end up on). Only shown while

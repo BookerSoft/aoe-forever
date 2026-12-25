@@ -18,14 +18,12 @@ public final class OaPolicy {
   private OaPolicy() {
   }
 
+  /**
+   * AoE Forever has no Open Annihilation: no game type is ever offered on it, whatever the server's client
+   * configuration says, so every mod runs its own exe and no Library mod is offered.
+   */
   public static Optional<OaMod> forMod(ClientConfiguration configuration, String modTechnical) {
-    OpenAnnihilation oa = configuration == null ? null : configuration.getOpenAnnihilation();
-    if (oa == null || oa.getMods() == null) {
-      return Optional.empty();
-    }
-    return oa.getMods().stream()
-        .filter(mod -> modTechnical.equalsIgnoreCase(mod.getModTechnical()))
-        .findFirst();
+    return Optional.empty();
   }
 
   /** Whether the engine section is offered for this mod at all. */

@@ -18,6 +18,10 @@ public class LastGamePrefs {
   private final StringProperty lastGameType;
   private final StringProperty lastGameTitle;
   private final StringProperty lastMap;
+  /** Age of Empires games: host on one of the game's random map types rather than a scenario. */
+  private final BooleanProperty lastAoeRandomMap;
+  /** The Age of Empires map type last hosted on, by game type (aoe, ror, aok, aoc). */
+  private final javafx.beans.property.MapProperty<String, String> lastAoeMapTypes;
   private final StringProperty lastGamePassword;
   private final ObjectProperty<Integer> lastGameMinRating;
   private final ObjectProperty<Integer> lastGameMaxRating;
@@ -53,6 +57,8 @@ public class LastGamePrefs {
     lastGameType = new SimpleStringProperty(KnownFeaturedMod.DEFAULT.getTechnicalName());
     lastGameTitle = new SimpleStringProperty();
     lastMap = new SimpleStringProperty();
+    lastAoeRandomMap = new SimpleBooleanProperty(true);
+    lastAoeMapTypes = new javafx.beans.property.SimpleMapProperty<>(FXCollections.observableHashMap());
     lastGamePassword = new SimpleStringProperty();
     lastGameMinRating = new SimpleObjectProperty<>(null);
     lastGameMaxRating = new SimpleObjectProperty<>(null);
@@ -102,6 +108,26 @@ public class LastGamePrefs {
 
   public StringProperty lastMapProperty() {
     return lastMap;
+  }
+
+  public boolean isLastAoeRandomMap() {
+    return lastAoeRandomMap.get();
+  }
+
+  public void setLastAoeRandomMap(boolean lastAoeRandomMap) {
+    this.lastAoeRandomMap.set(lastAoeRandomMap);
+  }
+
+  public BooleanProperty lastAoeRandomMapProperty() {
+    return lastAoeRandomMap;
+  }
+
+  public String getLastAoeMapType(String modTechnical) {
+    return lastAoeMapTypes.get(modTechnical);
+  }
+
+  public void setLastAoeMapType(String modTechnical, String mapType) {
+    lastAoeMapTypes.put(modTechnical, mapType);
   }
 
   public String getLastGamePassword() {
