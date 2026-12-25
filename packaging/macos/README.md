@@ -1,13 +1,15 @@
 # AoE Forever for macOS
 
-`build-app.sh` makes **AoE Forever.app** (Apple Silicon): the lobby client with its own Java runtime, plus the
+`build-app.sh` makes **AoE Forever.app** for the Mac it runs on (Apple Silicon or Intel): the lobby client with its own Java runtime, plus the
 Windows launcher (`gpgnet4ta.exe`, `talauncher.exe`, `replayer.exe`) in `Contents/app/natives/bin`. The client runs
 the launcher, and through it the games, under Wine. The workflow `.github/workflows/launcher.yml` builds it on
-every change; pushes to `main` put it on the **nightly** pre-release as `AoE-Forever-mac-aarch64.zip`.
+every change, once on Apple Silicon and once on Intel; pushes to `main` put both on the **nightly** pre-release as
+`AoE-Forever-mac-aarch64.zip` (Apple Silicon) and `AoE-Forever-mac-x64.zip` (Intel). The bundled wine is x86_64, so
+it runs natively on Intel and under Rosetta 2 on Apple Silicon.
 
 ## Installing
 
-1. Unzip `AoE-Forever-mac-aarch64.zip` and move **AoE Forever.app** to Applications.
+1. Unzip `AoE-Forever-mac-aarch64.zip` (Apple Silicon) or `AoE-Forever-mac-x64.zip` (Intel) and move **AoE Forever.app** to Applications.
 2. Builds without a Developer ID are signed ad hoc: the first time, right-click the app and choose **Open**
    (or run `xattr -dr com.apple.quarantine "/Applications/AoE Forever.app"`). Notarized builds open normally.
 

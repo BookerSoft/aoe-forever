@@ -28,7 +28,13 @@ public class FileOpeningHandler implements ApplicationRunner, InitializingBean {
   @Override
   public void afterPropertiesSet() {
     log.debug("Registering file opening handler: {}", this.getClass().getName());
-    StartupNotification.registerStartupListener(this::onStartup);
+    try {
+      StartupNotification.registerStartupListener(this::onStartup);
+    } catch (Exception e) {
+      // install4j's listener needs AWT, which Spring Boot starts headless. On the jpackage macOS .app it
+      // throws HeadlessException and would stop startup; opening files by association is not available there.
+      log.warn("File opening handler not registered", e);
+    }
   }
 
   private void onStartup(String parameters) {
