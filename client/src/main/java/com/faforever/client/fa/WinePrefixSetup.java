@@ -20,7 +20,8 @@ import java.util.function.Consumer;
 /**
  * Gets a Wine prefix ready for the Age of Empires games: creates it (wineboot, without the Mono/Gecko prompts) and
  * installs Microsoft's DirectPlay with winetricks, as the games host and join through DirectPlay and Wine's builtin
- * dplayx cannot start them from a lobby. Then writes each game's per-application settings ({@link WineGameSettings}).
+ * dplayx cannot start them from a lobby. Also installs Microsoft .NET Framework 4.8 (winetricks dotnet48), which
+ * UPatch HD's tools need (4.8 or older; Wine Mono does not run them). Then writes each game's per-application settings ({@link WineGameSettings}).
  * Same steps as taf-arm64's app launcher and "Set up Wine" window.
  */
 @Slf4j
@@ -46,7 +47,7 @@ public final class WinePrefixSetup {
       return;
     }
     Path prefix = prefix();
-    if (Files.isRegularFile(prefix.resolve("system.reg")) && hasNativeDirectPlay(prefix)) {
+    if (Files.isRegularFile(prefix.resolve("system.reg")) && hasNativeDirectPlay(prefix) && hasDotNetFramework(prefix)) {
       return;
     }
     log.info("Setting up the Wine prefix {} (first run)", prefix);
@@ -80,6 +81,27 @@ public final class WinePrefixSetup {
     return isNativeDll(prefix, "dplayx.dll");
   }
 
+  /** The winetricks verb for the .NET Framework that UPatch HD needs (4.8 or older). */
+  public static final String DOTNET_VERB = "dotnet48";
+
+  /**
+   * True if winetricks installed a Microsoft .NET Framework 4.x (dotnet40 to dotnet48) into the prefix, as logged in
+   * its winetricks.log. Wine Mono does not count: UPatch HD's tools need Microsoft's runtime.
+   */
+  public static boolean hasDotNetFramework(Path prefix) {
+    Path log = prefix.resolve("winetricks.log");
+    if (!Files.isRegularFile(log)) {
+      return false;
+    }
+    try {
+      return Files.readAllLines(log, StandardCharsets.ISO_8859_1).stream()
+          .map(String::trim)
+          .anyMatch(verb -> verb.matches("dotnet4(0|5|52|6|61|62|7|71|72|8)"));
+    } catch (IOException e) {
+      return false;
+    }
+  }
+
   /** True if the prefix's 32-bit system folder holds a non-Wine copy of {@code dllName}. */
   static boolean isNativeDll(Path prefix, String dllName) {
     Path windows = prefix.resolve("drive_c").resolve("windows");
@@ -96,7 +118,10 @@ public final class WinePrefixSetup {
     }
   }
 
-  /** Creates the prefix if needed and installs native DirectPlay if missing. Returns true if both are done. */
+  /**
+   * Creates the prefix if needed and installs native DirectPlay and .NET Framework 4.8 if missing. Returns true if
+   * all are done.
+   */
   public static boolean setUp(Consumer<String> output) {
     Path prefix = prefix();
     try {
@@ -111,26 +136,30 @@ public final class WinePrefixSetup {
         }
       }
       ensureIndeoCodec(prefix, output);
-      if (hasNativeDirectPlay(prefix)) {
-        output.accept("DirectPlay: Microsoft's DirectPlay is installed.");
-        return true;
-      }
       Optional<Path> winetricks = WineSupport.winetricks();
-      if (winetricks.isEmpty()) {
-        output.accept("No winetricks found: install it (brew install winetricks) to set up DirectPlay.");
+      boolean directPlay = hasNativeDirectPlay(prefix);
+      if (directPlay) {
+        output.accept("DirectPlay: Microsoft's DirectPlay is installed.");
+      } else if (winetricks.isEmpty()) {
+        output.accept("No winetricks found: install it (brew install winetricks) to set up DirectPlay and .NET.");
         return false;
+      } else {
+        output.accept("Installing DirectPlay with winetricks (downloads DirectX's redistributable the first time) ...");
+        int exit = runWinetricks(winetricks.get(), List.of("-q", "--unattended", "directplay"), output);
+        directPlay = exit == 0 && hasNativeDirectPlay(prefix);
+        output.accept(directPlay ? "DirectPlay installed." : "winetricks directplay failed (exit " + exit + ").");
       }
-      output.accept("Installing DirectPlay with winetricks (downloads DirectX's redistributable the first time) ...");
-      Path wine = Paths.get(WineSupport.wineBinary());
-      String bin = wine.getParent() == null ? "" : wine.getParent().toString();
-      String path = bin + ":/opt/homebrew/bin:/usr/local/bin:" + System.getenv().getOrDefault("PATH", "/usr/bin:/bin");
-      int exit = run(List.of(winetricks.get().toString(), "-q", "--unattended", "directplay"),
-          Map.of("WINE", wine.toString(), "WINESERVER", bin.isEmpty() ? "wineserver" : bin + "/wineserver", "PATH", path),
-          output);
-      waitForWineserver(output);
-      boolean ok = exit == 0 && hasNativeDirectPlay(prefix);
-      output.accept(ok ? "DirectPlay installed." : "winetricks directplay failed (exit " + exit + ").");
-      return ok;
+      boolean dotNet = hasDotNetFramework(prefix);
+      if (dotNet) {
+        output.accept(".NET Framework: installed (for UPatch HD).");
+      } else if (winetricks.isPresent()) {
+        output.accept("Installing .NET Framework 4.8 with winetricks " + DOTNET_VERB
+            + " for UPatch HD (downloads ~120 MB and takes several minutes the first time) ...");
+        int exit = runWinetricks(winetricks.get(), List.of("-q", "--unattended", DOTNET_VERB), output);
+        dotNet = exit == 0 && hasDotNetFramework(prefix);
+        output.accept(dotNet ? ".NET Framework 4.8 installed." : "winetricks " + DOTNET_VERB + " failed (exit " + exit + ").");
+      }
+      return directPlay && dotNet;
     } catch (IOException e) {
       output.accept("Wine setup failed: " + e.getMessage());
       return false;
@@ -138,6 +167,41 @@ public final class WinePrefixSetup {
       Thread.currentThread().interrupt();
       return false;
     }
+  }
+
+  /**
+   * Runs winetricks with the client's wine and prefix (Settings > Wine settings > Winetricks), e.g.
+   * {@code ["-q", "vcrun6"]} or {@code ["list-installed"]}. Waits for the wineserver to exit afterwards.
+   *
+   * @return winetricks' exit code, or -1 when no winetricks is found
+   */
+  public static int winetricks(List<String> args, Consumer<String> output) throws IOException, InterruptedException {
+    Optional<Path> winetricks = WineSupport.winetricks();
+    if (winetricks.isEmpty()) {
+      output.accept("No winetricks found: install it (brew install winetricks).");
+      return -1;
+    }
+    Path prefix = prefix();
+    if (!Files.isRegularFile(prefix.resolve("system.reg")) && !setUp(output)) {
+      output.accept("The Wine prefix " + prefix + " could not be set up.");
+      return -1;
+    }
+    return runWinetricks(winetricks.get(), args, output);
+  }
+
+  private static int runWinetricks(Path winetricks, List<String> args, Consumer<String> output)
+      throws IOException, InterruptedException {
+    Path wine = Paths.get(WineSupport.wineBinary());
+    String bin = wine.getParent() == null ? "" : wine.getParent().toString();
+    String path = bin + ":/opt/homebrew/bin:/usr/local/bin:" + System.getenv().getOrDefault("PATH", "/usr/bin:/bin");
+    List<String> command = new ArrayList<>();
+    command.add(winetricks.toString());
+    command.addAll(args);
+    int exit = run(command,
+        Map.of("WINE", wine.toString(), "WINESERVER", bin.isEmpty() ? "wineserver" : bin + "/wineserver", "PATH", path),
+        output);
+    waitForWineserver(output);
+    return exit;
   }
 
   /**

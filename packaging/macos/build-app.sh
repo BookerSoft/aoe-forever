@@ -26,6 +26,16 @@ trap 'rm -rf "$work"' EXIT
 input=$client/build/install/downlords-faf-client
 main_jar=$(cd "$input" && ls downlords-faf-client-*-plain.jar | head -1)
 [ -n "$main_jar" ] || { echo "client not built: $input has no main jar" >&2; exit 1; }
+
+# discord-rpc bundles an old JNA (com.sun.jna, 2018) whose only macOS library is i386/x86_64. jpackage puts
+# the jars on the class path in name order, so it shadows jna-5.10.0 and every JNA call fails on Apple
+# Silicon. Package a copy of the client with those classes taken out of discord-rpc.
+cp -R "$input" "$work/input"
+input=$work/input
+for jar in "$input"/discord-rpc-*.jar; do
+  [ -f "$jar" ] || continue
+  zip -q -d "$jar" 'com/sun/jna/*' || [ $? -eq 12 ]  # 12: nothing matched, already clean
+done
 for exe in gpgnet4ta.exe talauncher.exe replayer.exe; do
   [ -f "$launcher_dir/$exe" ] || { echo "launcher build is missing $exe" >&2; exit 1; }
 done
@@ -66,6 +76,7 @@ iconutil -c icns "$iconset" -o "$work/AoEForever.icns"
   --mac-package-identifier com.bookersoft.aoeforever \
   --mac-package-name "$app_name" \
   --java-options '-Xmx1024m' \
+  --java-options '-Djava.net.preferIPv4Stack=true' \
   --java-options '-XX:ConcGCThreads=1' \
   --java-options '-XX:ParallelGCThreads=1' \
   --java-options '-XX:+UseG1GC' \
@@ -145,7 +156,13 @@ for f in "Contents/Info.plist" "Contents/MacOS/$app_name" "Contents/runtime/Cont
 done
 echo "App bundle contents:"; (cd "$work/out" && find "$app_name.app" -maxdepth 3 | sort)
 
-zip_path=$out_dir/AoE-Forever-mac-aarch64.zip
+# aarch64 (Apple Silicon) or x64 (Intel): the arch of the JDK the app was built with, which is the runtime it bundles.
+case "$(file -b "$app/Contents/runtime/Contents/Home/bin/java")" in
+  *arm64*) mac_arch=aarch64 ;;
+  *x86_64*) mac_arch=x64 ;;
+  *) echo "cannot tell the bundled Java runtime's arch" >&2; exit 1 ;;
+esac
+zip_path=$out_dir/AoE-Forever-mac-$mac_arch.zip
 
 if [ -z "${MACOS_SIGN_IDENTITY:-}" ]; then
   # No Developer ID: sign ad hoc. Adding files broke jpackage's signature, and Apple Silicon
@@ -201,4 +218,4 @@ fi
 
 rm -f "$zip_path"
 ditto -c -k --keepParent "$app" "$zip_path"
-echo "Built $zip_path (version $app_version, signed: $signed_with)"
+echo "Built $zip_path ($mac_arch, version $app_version, signed: $signed_with)"

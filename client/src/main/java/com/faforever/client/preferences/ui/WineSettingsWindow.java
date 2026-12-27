@@ -70,6 +70,7 @@ public final class WineSettingsWindow {
     TabPane tabs = new TabPane();
     tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
     tabs.getTabs().add(new Tab("Wine", wineTab()));
+    tabs.getTabs().add(new Tab("Winetricks", winetricksTab()));
     for (KnownFeaturedMod game : List.of(KnownFeaturedMod.AOE, KnownFeaturedMod.ROR, KnownFeaturedMod.AOK, KnownFeaturedMod.AOC)) {
       GameControls controls = new GameControls(game);
       games.put(game, controls);
@@ -102,7 +103,7 @@ public final class WineSettingsWindow {
     stage.toFront();
   }
 
-  static String gameName(KnownFeaturedMod game) {
+  public static String gameName(KnownFeaturedMod game) {
     return switch (game) {
       case AOE -> "Age of Empires";
       case ROR -> "The Rise of Rome";
@@ -119,22 +120,26 @@ public final class WineSettingsWindow {
     Label wine = new Label();
     Label prefix = new Label();
     Label directPlay = new Label();
+    Label dotNet = new Label();
     wine.setWrapText(true);
     prefix.setWrapText(true);
     grid.addRow(0, new Label("Wine"), wine);
     grid.addRow(1, new Label("Prefix"), prefix);
     grid.addRow(2, new Label("DirectPlay"), directPlay);
+    grid.addRow(3, new Label(".NET"), dotNet);
     Runnable refresh = () -> {
       WineSupport.reload();
       wine.setText(WineSupport.wineBinary() + (WineSupport.usesBundledWine() ? "\n(bundled: AoE Wine CX)" : ""));
       prefix.setText(WinePrefixSetup.prefix().toString());
       directPlay.setText(WinePrefixSetup.hasNativeDirectPlay(WinePrefixSetup.prefix())
           ? "Microsoft's DirectPlay is installed" : "Not installed (needed to host and join)");
+      dotNet.setText(WinePrefixSetup.hasDotNetFramework(WinePrefixSetup.prefix())
+          ? ".NET Framework 4.x is installed" : "Not installed (UPatch HD needs .NET 4.8)");
     };
     refresh.run();
 
-    Button setUp = new Button("Set up prefix and DirectPlay");
-    setUp.setTooltip(new Tooltip("Creates the prefix if needed and installs DirectPlay with winetricks."));
+    Button setUp = new Button("Set up prefix, DirectPlay and .NET");
+    setUp.setTooltip(new Tooltip("Creates the prefix if needed and installs DirectPlay and .NET Framework 4.8 (for UPatch HD) with winetricks."));
     setUp.setOnAction(event -> runInBackground("Setting up Wine ...", () -> {
       boolean ok = WinePrefixSetup.setUp(this::print);
       return ok ? "Wine is set up." : "Wine setup did not finish; see the output.";
@@ -156,6 +161,83 @@ public final class WineSettingsWindow {
     help.setWrapText(true);
     VBox box = new VBox(12, grid, new HBox(10, setUp, winecfg), help);
     box.setPadding(new Insets(12));
+    return box;
+  }
+
+  /** Common winetricks verbs for these games, with what each is for. */
+  static final List<Choice> WINETRICKS_VERBS = List.of(
+      new Choice("directplay", "directplay: Microsoft DirectPlay (needed to host and join)"),
+      new Choice("dotnet48", "dotnet48: Microsoft .NET Framework 4.8 (UPatch HD needs it; part of prefix setup)"),
+      new Choice("dsound", "dsound: Microsoft DirectSound (if game sound stutters or is missing)"),
+      new Choice("ddraw", "ddraw: Microsoft DirectDraw (if Wine's DirectDraw draws wrong)"),
+      new Choice("quartz", "quartz: DirectShow (in-game videos)"),
+      new Choice("amstream", "amstream: DirectShow streaming (some video players)"),
+      new Choice("devenum", "devenum: DirectShow device enumerator"),
+      new Choice("d3dx9", "d3dx9: Direct3D 9 helper DLLs"),
+      new Choice("vcrun6", "vcrun6: Visual C++ 6 runtime"),
+      new Choice("mfc42", "mfc42: MFC 4.2 runtime (old setups and tools)"),
+      new Choice("vb6run", "vb6run: Visual Basic 6 runtime (old patches and tools)"),
+      new Choice("corefonts", "corefonts: Microsoft core fonts"),
+      new Choice("dxvk", "dxvk: Direct3D 9-11 over Vulkan (not for DirectDraw games)"));
+
+  /**
+   * Settings > Wine settings > Winetricks: install verbs into the client's prefix with the client's wine. winetricks'
+   * own GUI needs zenity or kdialog, which macOS lacks, so this tab is the GUI on both Apple Silicon and Intel Macs.
+   */
+  private VBox winetricksTab() {
+    VBox verbs = new VBox(6);
+    List<CheckBox> boxes = new ArrayList<>();
+    for (Choice verb : WINETRICKS_VERBS) {
+      CheckBox box = new CheckBox(verb.label());
+      box.setUserData(verb.value());
+      boxes.add(box);
+      verbs.getChildren().add(box);
+    }
+    javafx.scene.control.TextField other = new javafx.scene.control.TextField();
+    other.setPromptText("Other verbs, separated by spaces (e.g. vcrun2005 xact)");
+    CheckBox force = new CheckBox("Reinstall even if already installed (--force)");
+
+    Button install = new Button("Install selected");
+    install.setOnAction(event -> {
+      List<String> chosen = new ArrayList<>();
+      boxes.stream().filter(CheckBox::isSelected).forEach(box -> chosen.add((String) box.getUserData()));
+      for (String verb : other.getText().trim().split("\\s+")) {
+        if (verb.matches("[A-Za-z0-9_.=-]+")) {
+          chosen.add(verb);
+        }
+      }
+      if (chosen.isEmpty()) {
+        status.setText("Choose at least one verb.");
+        return;
+      }
+      List<String> args = new ArrayList<>(List.of("-q", "--unattended"));
+      if (force.isSelected()) {
+        args.add("--force");
+      }
+      args.addAll(chosen);
+      runInBackground("winetricks " + String.join(" ", chosen) + " ...", () -> {
+        int exit = WinePrefixSetup.winetricks(args, this::print);
+        return exit == 0 ? "winetricks finished." : "winetricks failed (exit " + exit + "); see the output.";
+      }, () -> boxes.forEach(box -> box.setSelected(false)));
+    });
+    Button installed = new Button("Show installed");
+    installed.setOnAction(event -> runInBackground("Listing installed winetricks verbs ...", () -> {
+      int exit = WinePrefixSetup.winetricks(List.of("list-installed"), this::print);
+      return exit == 0 ? "Listed the installed verbs." : "winetricks failed (exit " + exit + ").";
+    }, () -> { }));
+    actionButtons.add(install);
+    actionButtons.add(installed);
+
+    Label help = new Label("Installs into " + WinePrefixSetup.prefix() + " with "
+        + WineSupport.winetricks().map(Object::toString).orElse("winetricks (not found: brew install winetricks)")
+        + ". Downloads happen the first time a verb is installed.");
+    help.setWrapText(true);
+    javafx.scene.control.ScrollPane scroll = new javafx.scene.control.ScrollPane(verbs);
+    scroll.setFitToWidth(true);
+    scroll.setPrefViewportHeight(240);
+    VBox box = new VBox(10, help, scroll, other, force, new HBox(10, install, installed));
+    box.setPadding(new Insets(12));
+    VBox.setVgrow(scroll, Priority.ALWAYS);
     return box;
   }
 

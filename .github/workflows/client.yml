@@ -25,8 +25,8 @@ jobs:
 
       - uses: actions/setup-java@v4
         with:
-          distribution: temurin
-          java-version: "20.0.2+9"
+          distribution: zulu   # api.adoptium.net (Temurin) is offline since Dec 2026
+          java-version: "20.0.2"
           cache: gradle
 
       # TAF's native downloads (gpgnet4ta, ice adapter, toolbox) are skipped: AoE Forever
