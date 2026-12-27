@@ -46,6 +46,8 @@ public final class PatchInstaller {
   private final SystemIntegration system;
   private final HttpClient http;
   private final Path cacheDir;
+  /** Rise of Rome's text language, set after UPatch HD is installed; null leaves UPatch HD's English. */
+  private volatile UPatchLanguage upatchLanguage;
 
   public PatchInstaller(SystemIntegration system, Path cacheDir) {
     this(system, HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL)
@@ -56,6 +58,12 @@ public final class PatchInstaller {
     this.system = system;
     this.http = http;
     this.cacheDir = cacheDir;
+  }
+
+  /** The language to switch Rise of Rome to after UPatch HD is installed (null: UPatch HD's English). */
+  public PatchInstaller withUPatchLanguage(UPatchLanguage language) {
+    this.upatchLanguage = language;
+    return this;
   }
 
   /**
@@ -200,6 +208,10 @@ public final class PatchInstaller {
       int exit = system.runInstaller(run, installerArguments(patch.kind(), system.windowsPath(installDir)));
       if (exit != 0) {
         throw new IOException(patch.name() + " setup failed (exit code " + exit + ")");
+      }
+      UPatchLanguage language = upatchLanguage;
+      if ("ror".equals(patch.id()) && language != null && UPatchLanguage.isInstalled(installDir)) {
+        language.apply(installDir);
       }
     } finally {
       if (!run.equals(installer)) {

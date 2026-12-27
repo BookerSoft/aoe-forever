@@ -49,6 +49,14 @@
                 </HBox>
                 <CheckBox fx:id="discPatchCheckBox" mnemonicParsing="false" selected="true" wrapText="true"
                           text="%installFromDisc.patches"/>
+                <HBox fx:id="discLanguageBox" spacing="10" alignment="CENTER_LEFT">
+                    <Label text="%installFromDisc.language"/>
+                    <ComboBox fx:id="discLanguageComboBox"/>
+                    <Button mnemonicParsing="false" onAction="#onApplyLanguageButton"
+                            text="%installFromDisc.languageApply">
+                        <tooltip><Tooltip text="%installFromDisc.languageApply.tooltip"/></tooltip>
+                    </Button>
+                </HBox>
                 <Label fx:id="discStatusLabel" wrapText="true" prefWidth="480"/>
                 <Separator/>
             </VBox>

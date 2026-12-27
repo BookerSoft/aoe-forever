@@ -8,6 +8,7 @@ import com.faforever.client.aoe.disc.GameDisc;
 import com.faforever.client.aoe.disc.GamePatch;
 import com.faforever.client.aoe.disc.PatchInstallTask;
 import com.faforever.client.aoe.disc.PatchInstaller;
+import com.faforever.client.aoe.disc.UPatchLanguage;
 import com.faforever.client.aoe.disc.SystemIntegration;
 import com.faforever.client.fa.WineSupport;
 import com.faforever.client.fx.Controller;
@@ -46,6 +47,7 @@ import javafx.scene.control.MenuItem;
 import javafx.scene.control.TextField;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.GridPane;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.VBox;
 import javafx.stage.DirectoryChooser;
@@ -62,6 +64,7 @@ import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -109,6 +112,8 @@ public class FeaturedModInstallController implements Controller<Node> {
   public VBox discInstallBox;
   public CheckBox discFullInstallCheckBox;
   public CheckBox discPatchCheckBox;
+  public HBox discLanguageBox;
+  public ComboBox<UPatchLanguage> discLanguageComboBox;
   public Button discInstallButton;
   public Label discStatusLabel;
 
@@ -134,6 +139,8 @@ public class FeaturedModInstallController implements Controller<Node> {
     }
 
     newInstallParamsGridPane.disableProperty().bind(useExistingCheckBox.selectedProperty());
+    discLanguageComboBox.setItems(FXCollections.observableArrayList(UPatchLanguage.values()));
+    discLanguageComboBox.setValue(UPatchLanguage.forLocale(i18n.getUserSpecificLocale()));
     installPathCopyToLabel.visibleProperty().bind(useExistingCheckBox.selectedProperty().not());
     installPathExistingLabel.visibleProperty().bind(useExistingCheckBox.selectedProperty());
 
@@ -178,6 +185,17 @@ public class FeaturedModInstallController implements Controller<Node> {
     discInstallBox.setVisible(discGame.isPresent());
     discInstallBox.setManaged(discGame.isPresent());
     discStatusLabel.setText("");
+    // UPatch HD (Rise of Rome) is the only patch with translations; the other games' text comes from their disc
+    boolean upatchFamily = discGame.map(game -> game.getFamily() == DiscGame.AOE).orElse(false);
+    discLanguageBox.setVisible(upatchFamily);
+    discLanguageBox.setManaged(upatchFamily);
+    if (upatchFamily && taPrefs.getInstalledPath() != null) {
+      try {
+        UPatchLanguage.current(taPrefs.getInstalledPath()).ifPresent(discLanguageComboBox::setValue);
+      } catch (IOException e) {
+        log.debug("Could not read the UPatch HD language of {}", taPrefs.getInstalledPath(), e);
+      }
+    }
 
     if (taPrefs.getInstalledPath() != null) {
       installPathTextField.setText(taPrefs.getInstalledPath().toString());
@@ -317,7 +335,8 @@ public class FeaturedModInstallController implements Controller<Node> {
     Path installDir = Path.of(installPathTextField.getText().trim());
     DiscInstaller.Options options = new DiscInstaller.Options(installDir, discFullInstallCheckBox.isSelected(), false);
     SystemIntegration system = discSystem();
-    PatchInstaller patchInstaller = new PatchInstaller(system, PATCH_CACHE);
+    PatchInstaller patchInstaller = new PatchInstaller(system, PATCH_CACHE)
+        .withUPatchLanguage(discLanguageComboBox.getValue());
     DiscInstallTask task = new DiscInstallTask(new DiscInstaller(system), patchInstaller, chosen, options,
         discPatchCheckBox.isSelected(), i18n.get("installFromDisc.taskTitle", wanted.getDisplayName()));
     discStatusLabel.textProperty().bind(task.messageProperty());
@@ -361,6 +380,26 @@ public class FeaturedModInstallController implements Controller<Node> {
     }));
   }
 
+  /** Switches an installed Rise of Rome with UPatch HD to the chosen language, without reinstalling. */
+  public void onApplyLanguageButton(ActionEvent actionEvent) {
+    UPatchLanguage language = discLanguageComboBox.getValue();
+    Path gameDir = Path.of(installPathTextField.getText().trim());
+    if (language == null) {
+      return;
+    }
+    if (!UPatchLanguage.isInstalled(gameDir)) {
+      discStatusLabel.setText(i18n.get("installFromDisc.languageNoUPatch", gameDir));
+      return;
+    }
+    try {
+      language.apply(gameDir);
+      discStatusLabel.setText(i18n.get("installFromDisc.languageApplied", language.getDisplayName()));
+    } catch (IOException e) {
+      log.warn("Could not switch UPatch HD to {}", language, e);
+      discStatusLabel.setText(i18n.get("installFromDisc.languageFailed", e.getMessage()));
+    }
+  }
+
   /** A patch download failed (e.g. its mirror link expired): let the user pick a copy they downloaded. */
   private void applyPatchFromFile(PatchInstaller patchInstaller, GamePatch patch, String reason, Path installDir) {
     log.warn("Applying {} failed: {}", patch.name(), reason);
@@ -373,6 +412,7 @@ public class FeaturedModInstallController implements Controller<Node> {
     if (chosen == null) {
       return;
     }
+    patchInstaller.withUPatchLanguage(discLanguageComboBox.getValue());
     taskService.submitTask(new PatchInstallTask(patchInstaller, patch, chosen.toPath(), installDir)).getFuture()
         .whenComplete((ignored, error) -> Platform.runLater(() -> {
           if (error != null) {
