@@ -195,6 +195,7 @@ final class WineIntegration implements SystemIntegration {
     ProcessBuilder builder = new ProcessBuilder(wineBinary, "reg", "import", windowsFile).redirectErrorStream(true);
     builder.environment().put("WINEPREFIX", prefix.toString());
     builder.environment().putIfAbsent("WINEDEBUG", "-all");
+    com.faforever.client.os.HostLocale.applyTo(builder.environment());
     Process process = builder.start();
     String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
     if (!process.waitFor(5, TimeUnit.MINUTES)) {
@@ -259,6 +260,7 @@ final class WineIntegration implements SystemIntegration {
     }
     builder.environment().put("WINEPREFIX", prefix.toString());
     builder.environment().putIfAbsent("WINEDEBUG", "-all");
+    com.faforever.client.os.HostLocale.applyTo(builder.environment());
     Process process = builder.start();
     Thread drain = new Thread(() -> {
       try {
