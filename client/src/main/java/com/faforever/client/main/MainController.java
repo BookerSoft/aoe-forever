@@ -133,6 +133,7 @@ public class MainController implements Controller<Node> {
   public ToggleButton tournamentsButton;
   public ToggleButton tadaButton;
   public ToggleButton wagerButton;
+  public ToggleButton modTestButton;
   public StackPane contentWrapperPane;
   public ToggleGroup mainNavigation;
   public StackPane mainRoot;
@@ -205,6 +206,7 @@ public class MainController implements Controller<Node> {
     tutorialsButton.setUserData(NavigationItem.TUTORIALS);
     tadaButton.setUserData(NavigationItem.TADA);
     wagerButton.setUserData(NavigationItem.WAGER);
+    modTestButton.setUserData(NavigationItem.MOD_TEST);
     eventBus.register(this);
 
     PersistentNotificationsController persistentNotificationsController = uiService.loadFxml("theme/persistent_notifications.fxml");
