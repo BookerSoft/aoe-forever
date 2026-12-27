@@ -133,6 +133,7 @@ public final class WineSupport {
       environment.putIfAbsent("WINE_LARGE_ADDRESS_AWARE", "1");
     }
     environment.putIfAbsent("WINEDEBUG", "-all");
+    com.faforever.client.os.HostLocale.applyTo(environment);
   }
 
   /** AoE Wine CX in the app ({@code <nativeDir>/wine}), if this build has it. */
