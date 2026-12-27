@@ -103,7 +103,7 @@ public final class WineSettingsWindow {
     stage.toFront();
   }
 
-  static String gameName(KnownFeaturedMod game) {
+  public static String gameName(KnownFeaturedMod game) {
     return switch (game) {
       case AOE -> "Age of Empires";
       case ROR -> "The Rise of Rome";
@@ -120,22 +120,26 @@ public final class WineSettingsWindow {
     Label wine = new Label();
     Label prefix = new Label();
     Label directPlay = new Label();
+    Label dotNet = new Label();
     wine.setWrapText(true);
     prefix.setWrapText(true);
     grid.addRow(0, new Label("Wine"), wine);
     grid.addRow(1, new Label("Prefix"), prefix);
     grid.addRow(2, new Label("DirectPlay"), directPlay);
+    grid.addRow(3, new Label(".NET"), dotNet);
     Runnable refresh = () -> {
       WineSupport.reload();
       wine.setText(WineSupport.wineBinary() + (WineSupport.usesBundledWine() ? "\n(bundled: AoE Wine CX)" : ""));
       prefix.setText(WinePrefixSetup.prefix().toString());
       directPlay.setText(WinePrefixSetup.hasNativeDirectPlay(WinePrefixSetup.prefix())
           ? "Microsoft's DirectPlay is installed" : "Not installed (needed to host and join)");
+      dotNet.setText(WinePrefixSetup.hasDotNetFramework(WinePrefixSetup.prefix())
+          ? ".NET Framework 4.x is installed" : "Not installed (UPatch HD needs .NET 4.8)");
     };
     refresh.run();
 
-    Button setUp = new Button("Set up prefix and DirectPlay");
-    setUp.setTooltip(new Tooltip("Creates the prefix if needed and installs DirectPlay with winetricks."));
+    Button setUp = new Button("Set up prefix, DirectPlay and .NET");
+    setUp.setTooltip(new Tooltip("Creates the prefix if needed and installs DirectPlay and .NET Framework 4.8 (for UPatch HD) with winetricks."));
     setUp.setOnAction(event -> runInBackground("Setting up Wine ...", () -> {
       boolean ok = WinePrefixSetup.setUp(this::print);
       return ok ? "Wine is set up." : "Wine setup did not finish; see the output.";
@@ -163,6 +167,7 @@ public final class WineSettingsWindow {
   /** Common winetricks verbs for these games, with what each is for. */
   static final List<Choice> WINETRICKS_VERBS = List.of(
       new Choice("directplay", "directplay: Microsoft DirectPlay (needed to host and join)"),
+      new Choice("dotnet48", "dotnet48: Microsoft .NET Framework 4.8 (UPatch HD needs it; part of prefix setup)"),
       new Choice("dsound", "dsound: Microsoft DirectSound (if game sound stutters or is missing)"),
       new Choice("ddraw", "ddraw: Microsoft DirectDraw (if Wine's DirectDraw draws wrong)"),
       new Choice("quartz", "quartz: DirectShow (in-game videos)"),

@@ -509,6 +509,42 @@ public class TotalAnnihilationService {
     return launch(prefs.getInstalledPath(), startGameOfflineCommand);
   }
 
+  /**
+   * Mod Test tab: starts the game on its own (no lobby, no launch server) with its Wine settings, and writes its
+   * output (Wine's included) to {@code logFile}.
+   */
+  public Process startModTest(String modTechnical, Path logFile) throws IOException {
+    TotalAnnihilationPrefs prefs = preferencesService.getTotalAnnihilation(modTechnical);
+    if (prefs.getInstalledExePath() == null) {
+      throw new IOException("No installation folder is set for " + modTechnical);
+    }
+    List<String> command = getTotalACommand(prefs.getInstalledExePath().getFileName());
+    String options = prefs.getCommandLineOptions();
+    if (options != null && !options.isBlank()) {
+      command.addAll(Arrays.asList(options.trim().split("\\s+")));
+    }
+    ProcessBuilder processBuilder = new ProcessBuilder(command)
+        .directory(prefs.getInstalledPath().toFile())
+        .redirectErrorStream(true)
+        .redirectOutput(logFile.toFile());
+    WinePrefixSetup.ensureReadyOnce();
+    WineSupport.configure(processBuilder, modTechnical);
+    logger.info("Mod test {}: {}", modTechnical, LogRedactUtil.redactCommand(command));
+    return processBuilder.start();
+  }
+
+  /** Mod Test tab: writes the game's DirectPlay lobby registration, as before each lobby launch. Returns the exit code. */
+  public int registerDplay(String modTechnical) throws IOException, InterruptedException {
+    TotalAnnihilationPrefs prefs = preferencesService.getTotalAnnihilation(modTechnical);
+    if (prefs.getInstalledExePath() == null) {
+      throw new IOException("No installation folder is set for " + modTechnical);
+    }
+    this.wineGame = modTechnical;
+    List<String> command = getRegisterDplayCommand(prefs.getBaseGameName(), prefs.getInstalledPath(),
+        prefs.getInstalledExePath().getFileName(), prefs.getCommandLineOptions(), 0);
+    return launch(getNativeGpgnet4taDir(), command).waitFor();
+  }
+
   public Process startGame(String modTechnical, int uid, @Nullable List<String> additionalArgs, int gpgPort,
                            Player currentPlayer, String demoCompilerUrl, @Nullable String ircUrl, boolean autoLaunch,
                            boolean isRated) throws IOException {
