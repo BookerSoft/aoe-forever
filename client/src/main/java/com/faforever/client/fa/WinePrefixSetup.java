@@ -121,13 +121,7 @@ public final class WinePrefixSetup {
         return false;
       }
       output.accept("Installing DirectPlay with winetricks (downloads DirectX's redistributable the first time) ...");
-      Path wine = Paths.get(WineSupport.wineBinary());
-      String bin = wine.getParent() == null ? "" : wine.getParent().toString();
-      String path = bin + ":/opt/homebrew/bin:/usr/local/bin:" + System.getenv().getOrDefault("PATH", "/usr/bin:/bin");
-      int exit = run(List.of(winetricks.get().toString(), "-q", "--unattended", "directplay"),
-          Map.of("WINE", wine.toString(), "WINESERVER", bin.isEmpty() ? "wineserver" : bin + "/wineserver", "PATH", path),
-          output);
-      waitForWineserver(output);
+      int exit = runWinetricks(winetricks.get(), List.of("-q", "--unattended", "directplay"), output);
       boolean ok = exit == 0 && hasNativeDirectPlay(prefix);
       output.accept(ok ? "DirectPlay installed." : "winetricks directplay failed (exit " + exit + ").");
       return ok;
@@ -138,6 +132,41 @@ public final class WinePrefixSetup {
       Thread.currentThread().interrupt();
       return false;
     }
+  }
+
+  /**
+   * Runs winetricks with the client's wine and prefix (Settings > Wine settings > Winetricks), e.g.
+   * {@code ["-q", "vcrun6"]} or {@code ["list-installed"]}. Waits for the wineserver to exit afterwards.
+   *
+   * @return winetricks' exit code, or -1 when no winetricks is found
+   */
+  public static int winetricks(List<String> args, Consumer<String> output) throws IOException, InterruptedException {
+    Optional<Path> winetricks = WineSupport.winetricks();
+    if (winetricks.isEmpty()) {
+      output.accept("No winetricks found: install it (brew install winetricks).");
+      return -1;
+    }
+    Path prefix = prefix();
+    if (!Files.isRegularFile(prefix.resolve("system.reg")) && !setUp(output)) {
+      output.accept("The Wine prefix " + prefix + " could not be set up.");
+      return -1;
+    }
+    return runWinetricks(winetricks.get(), args, output);
+  }
+
+  private static int runWinetricks(Path winetricks, List<String> args, Consumer<String> output)
+      throws IOException, InterruptedException {
+    Path wine = Paths.get(WineSupport.wineBinary());
+    String bin = wine.getParent() == null ? "" : wine.getParent().toString();
+    String path = bin + ":/opt/homebrew/bin:/usr/local/bin:" + System.getenv().getOrDefault("PATH", "/usr/bin:/bin");
+    List<String> command = new ArrayList<>();
+    command.add(winetricks.toString());
+    command.addAll(args);
+    int exit = run(command,
+        Map.of("WINE", wine.toString(), "WINESERVER", bin.isEmpty() ? "wineserver" : bin + "/wineserver", "PATH", path),
+        output);
+    waitForWineserver(output);
+    return exit;
   }
 
   /**
